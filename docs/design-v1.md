@@ -74,7 +74,7 @@ Man drejer for at vælge og trykker for at bekræfte:
 
 ## 6. Menu, fortryd og nyt spil
 
-- **Hold midten i 2 sekunder** for at åbne menuen. En ring fyldes, mens man holder, og der kommer et haptisk tik hvert 0,5 sekund. Slipper man før tid, sker der ingenting.
+- **Hold midten i 1 sekund** for at åbne menuen (ændret fra 2 s efter test på boardet). En ring fyldes, mens man holder, og der kommer et haptisk tik hvert 0,25 sekund. Slipper man før tid, sker der ingenting.
 - **Menupunkter** (drej og tryk):
   - `Undo` (standardvalg)
   - `New game` (samme opsætning)
@@ -171,7 +171,7 @@ Princip: få signaler, som er tydeligt forskellige, og stilhed som standard. Eff
 | Ændring lagt sammen | – | Ingen |
 | Commander damage trækker også fra livet | `HAPTIC_DOUBLE` | 10 Double Click |
 | Tæller rammer bunden (0) | `HAPTIC_BUMP` | 7 Soft Bump |
-| Hold midten: ring fyldes (hvert 0,5 sek.) | `HAPTIC_TICK` | 24 Sharp Tick |
+| Hold midten: ring fyldes (hvert 0,25 sek.) | `HAPTIC_TICK` | 24 Sharp Tick |
 | Menuen åbner | `HAPTIC_CONFIRM` | 1 Strong Click |
 | Fortryd | `HAPTIC_BUMP` | 7 Soft Bump |
 | Dødelig grænse | `HAPTIC_LETHAL` | 47 Buzz, ca. 400 ms |

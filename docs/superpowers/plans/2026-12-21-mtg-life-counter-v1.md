@@ -18,7 +18,7 @@
 - Tidssammenligninger laves altid som `(uint32_t)(now - then) >= interval`, så de tåler, at `millis()` løber rundt.
 - UI-tekster er på engelsk og står kun i `src/ui/strings.h`: `Continue`, `New game`, `Undo`, `New setup`, `Same as last`, `Change`, `Brightness`, `Haptics`, `Close`, `Charge`, `Standard`, `Commander`, `Custom`, `poison`, `commander`, `on`, `off`.
 - Startliv: `Standard` = 20, `Commander` = 40, `Custom` = 1–99. Spillere: 2–4.
-- Timing: commit af ventende ændring efter 2000 ms, detaljevisningen timeout efter 5000 ms, vinduet til at fortryde nyt spil er 10000 ms, holdet i midten 2000 ms med tik hvert 500 ms, gem højst hvert 5000 ms.
+- Timing: commit af ventende ændring efter 2000 ms, detaljevisningen timeout efter 5000 ms, vinduet til at fortryde nyt spil er 10000 ms, holdet i midten 1000 ms med tik hvert 250 ms (ændret fra 2000/500 efter test på boardet), gem højst hvert 5000 ms.
 - Dødelige grænser: poison ≥ 10, commander damage ≥ 21 fra samme commander. Markering ved commander damage ≥ 15.
 - Fortryd-historik: 30 snapshots, kun i RAM.
 - Dæmpning efter 3 min, dvale efter 15 min (kun på batteri), dyb dvale 60 min efter dvale (kun på batteri). Dæmpet lysstyrke er 30 %.

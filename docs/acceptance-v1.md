@@ -8,7 +8,7 @@ Sæder: sæde 1 er nederst (orange), og derefter følger de med uret: blå, grø
 
 - [ ] Første opstart (intet gemt) → opsætningen med `Same as last` valgt og "Commander - 4 players - 40 life" under titlen.
 - [ ] Tryk → spillet starter med 4 sektorer og 40 liv.
-- [ ] Hold midten 2 s → `New setup` → drej til `Change`, tryk → `Format`. Drej til `Standard`, tryk → `Players`. Drej til 2, tryk → 2 sektorer med 20 liv.
+- [ ] Hold midten 1 s → `New setup` → drej til `Change`, tryk → `Format`. Drej til `Standard`, tryk → `Players`. Drej til 2, tryk → 2 sektorer med 20 liv.
 - [ ] `Custom` → `Starting life` med stort tal. Drej til 30, tryk, vælg 3 spillere → 3 sektorer med 30 liv.
 - [ ] Træk USB ud og sæt det i igen → startskærmen viser `Continue` (valgt) og `New game`. Tryk → samme spil og samme liv.
 - [ ] På startskærmen: drej til `New game`, tryk → opsætningen.
@@ -36,8 +36,8 @@ Sæder: sæde 1 er nederst (orange), og derefter følger de med uret: blå, grø
 
 ## Menu og fortryd (§6)
 
-- [ ] Hold midten → ringen fyldes med et tik hvert 0,5 s. Slip efter 1 s → intet sker.
-- [ ] Hold 2 s → menuen åbner med et kraftigt klik. `Undo` er valgt, og batteriniveauet står nederst.
+- [ ] Hold midten → ringen fyldes med et tik hvert 0,25 s. Slip efter 0,5 s → intet sker.
+- [ ] Hold 1 s → menuen åbner med et kraftigt klik. `Undo` er valgt, og batteriniveauet står nederst.
 - [ ] `Undo` → seneste ændring fortrydes. Gentag flere gange → ændringerne fortrydes én ad gangen.
 - [ ] `New game` → samme opsætning med startliv, og `Undo` står i midten i 10 s. Tryk → det gamle spil er tilbage.
 - [ ] `Brightness`: tryk, drej → lyset ændres med det samme, og der står 1/5–5/5. Tryk → gemt (overlever genstart).

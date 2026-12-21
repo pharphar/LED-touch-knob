@@ -3,7 +3,9 @@
 
 namespace mtg {
 
-constexpr uint32_t kLongPressMs = 600, kCenterHoldMs = 2000, kHoldTickMs = 500;
+// Menuen: hold midten i 1 s med et tik hvert 250 ms (ændret fra 2 s efter test på boardet).
+constexpr uint32_t kLongPressMs = 600, kCenterHoldMs = 1000, kHoldTickMs = 250;
+static_assert(kCenterHoldMs == 4 * kHoldTickMs, "the hold ring has 3 ticks + CenterHold");
 constexpr int16_t kMoveTolerancePx = 20;
 
 enum class GestureType : uint8_t { None, Tap, LongPress, HoldTick, CenterHold };

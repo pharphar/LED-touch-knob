@@ -55,14 +55,14 @@ void test_long_press_once_outside_center() {
 void test_center_hold_sequence() {
   GestureDetector d;
   d.update(true, 180, 180, 0);
-  expectType(GestureType::None, d.update(true, 180, 180, 499));
-  expectType(GestureType::HoldTick, d.update(true, 180, 180, 500));
-  expectType(GestureType::None, d.update(true, 180, 180, 700));
-  expectType(GestureType::HoldTick, d.update(true, 180, 180, 1000));
-  expectType(GestureType::HoldTick, d.update(true, 180, 180, 1500));
-  expectType(GestureType::CenterHold, d.update(true, 180, 180, 2000));
-  expectType(GestureType::None, d.update(true, 180, 180, 2500));
-  expectType(GestureType::None, d.update(false, 180, 180, 2600));
+  expectType(GestureType::None, d.update(true, 180, 180, kHoldTickMs - 1));
+  expectType(GestureType::HoldTick, d.update(true, 180, 180, kHoldTickMs));
+  expectType(GestureType::None, d.update(true, 180, 180, kHoldTickMs + 100));
+  expectType(GestureType::HoldTick, d.update(true, 180, 180, 2 * kHoldTickMs));
+  expectType(GestureType::HoldTick, d.update(true, 180, 180, 3 * kHoldTickMs));
+  expectType(GestureType::CenterHold, d.update(true, 180, 180, kCenterHoldMs));
+  expectType(GestureType::None, d.update(true, 180, 180, kCenterHoldMs + kHoldTickMs));
+  expectType(GestureType::None, d.update(false, 180, 180, kCenterHoldMs + kHoldTickMs + 100));
 }
 
 void test_center_short_tap() {
@@ -74,8 +74,8 @@ void test_center_short_tap() {
 void test_center_release_early_is_none() {
   GestureDetector d;
   d.update(true, 180, 180, 0);
-  d.update(true, 180, 180, 500);
-  expectType(GestureType::None, d.update(false, 180, 180, 1200));
+  d.update(true, 180, 180, kHoldTickMs);
+  expectType(GestureType::None, d.update(false, 180, 180, kCenterHoldMs - 100));
 }
 
 void test_swallow_until_release() {
@@ -98,15 +98,15 @@ void test_hold_ticks_progress() {
   TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());  // not pressed
   d.update(true, 180, 180, 0);
   TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());
-  d.update(true, 180, 180, 500);
+  d.update(true, 180, 180, kHoldTickMs);
   TEST_ASSERT_EQUAL_UINT8(1, d.holdTicks());
-  d.update(true, 180, 180, 1000);
+  d.update(true, 180, 180, 2 * kHoldTickMs);
   TEST_ASSERT_EQUAL_UINT8(2, d.holdTicks());
-  d.update(true, 180, 180, 1500);
+  d.update(true, 180, 180, 3 * kHoldTickMs);
   TEST_ASSERT_EQUAL_UINT8(3, d.holdTicks());
-  d.update(true, 180, 180, 2000);
+  d.update(true, 180, 180, kCenterHoldMs);
   TEST_ASSERT_EQUAL_UINT8(4, d.holdTicks());  // CenterHold fired
-  d.update(false, 180, 180, 2100);
+  d.update(false, 180, 180, kCenterHoldMs + 100);
   TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());  // released
 }
 
@@ -120,20 +120,20 @@ void test_hold_ticks_zero_outside_center() {
 void test_hold_ticks_zero_after_move_cancel() {
   GestureDetector d;
   d.update(true, 180, 180, 0);
-  d.update(true, 180, 180, 500);
-  d.update(true, 180, 180, 1000);
+  d.update(true, 180, 180, kHoldTickMs);
+  d.update(true, 180, 180, 2 * kHoldTickMs);
   TEST_ASSERT_EQUAL_UINT8(2, d.holdTicks());
-  d.update(true, 210, 180, 1100);
+  d.update(true, 210, 180, 2 * kHoldTickMs + 50);
   TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());
 }
 
 void test_hold_ticks_zero_while_swallowing() {
   GestureDetector d;
   d.update(true, 180, 180, 0);
-  d.update(true, 180, 180, 1000);
+  d.update(true, 180, 180, 2 * kHoldTickMs);
   d.swallowUntilRelease();
   TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());
-  d.update(true, 180, 180, 1500);
+  d.update(true, 180, 180, 3 * kHoldTickMs);
   TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());
 }
 
