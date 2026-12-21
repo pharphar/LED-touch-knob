@@ -1,0 +1,4 @@
+.pio/
+backup/
+*.bin
+.superpowers/
