@@ -709,10 +709,12 @@ void lightSleepEnter(); void lightSleepExit();     // displayOff + CPU 80 MHz / 
 
 > **Implementeret 2026-12-21.** Afvigelser: alle adaptere deler én header, `src/hw/hw.h`, med `.cpp`-filerne `display`, `touch`, `encoder`, `haptics`, `power_io` (baggrundslys og strøm), `store` og `sleep`. `include/lv_conf.h` er oprettet her (opgave 12 udvider den), og `-DLV_KCONFIG_IGNORE` er nødvendig, ellers fejler LVGL's assembly-filer. Verifikationen sker med env `hwtest` (`src/hwtest/hwtest.cpp`) i stedet for en midlertidig `main.cpp`. `src/main.cpp` er en pladsholder til opgave 13. Uden ladestatus-pin gælder: USB = skinne over 4,5 V, og `charging()` = `usbPowered()`.
 
-- [ ] **Step 1: Implementér adapterne.** De er tynde wrappers uden logik. Al beslutningslogik ligger i `lib/core`.
-- [ ] **Step 2: Byg** `pio run -e knob` → Expected: SUCCESS.
-- [ ] **Step 3: Verificér på boardet** med en midlertidig `main.cpp`, der gemmer og indlæser `SavedData` med liv 37, genstarter, og skriver det ud: `37` efter genstart. Alle 7 haptiske hændelser kan mærkes, og Lethal varer ca. 400 ms. `backlightSet(30)` kan læses uden flimmer.
-- [ ] **Step 4: Commit** `git commit -m "Hardware-adaptere"`
+- [x] **Step 1: Implementér adapterne.** De er tynde wrappers uden logik. Al beslutningslogik ligger i `lib/core`.
+- [x] **Step 2: Byg** `pio run -e knob` → Expected: SUCCESS.
+- [x] **Step 3: Verificér på boardet** med en midlertidig `main.cpp`, der gemmer og indlæser `SavedData` med liv 37, genstarter, og skriver det ud: `37` efter genstart. Alle 7 haptiske hændelser kan mærkes, og Lethal varer ca. 400 ms. `backlightSet(30)` kan læses uden flimmer.
+> **Verificeret på boardet 2026-12-21** med env `hwtest`: LVGL-tekst skarp, liv 37 overlever genstart, knap og lysstyrke (30 % læsbar), alle 7 haptiske hændelser inkl. Lethal, USB registreres, og deep sleep vækkes af både knap og touch.
+
+- [x] **Step 4: Commit** `git commit -m "Hardware-adaptere"`
 
 ---
 
