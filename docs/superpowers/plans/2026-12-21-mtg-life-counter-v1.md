@@ -750,8 +750,8 @@ void lightSleepEnter(); void lightSleepExit();     // displayOff + CPU 80 MHz / 
 **Interfaces:**
 - Consumes: alt ovenfor.
 
-- [ ] **Step 1: `setup()`:** `hw::*Begin()`, `storeLoad` (eller `defaultSaved()`), `App app(saved, millis())`, `PowerManager`, `ui::begin()`, og `backlightSet(brightnessPercent(step))`. Wi-Fi og BT initialiseres ikke.
-- [ ] **Step 2: `loop()`** i denne rækkefølge:
+- [x] **Step 1: `setup()`:** `hw::*Begin()`, `storeLoad` (eller `defaultSaved()`), `App app(saved, millis())`, `PowerManager`, `ui::begin()`, og `backlightSet(brightnessPercent(step))`. Wi-Fi og BT initialiseres ikke.
+- [x] **Step 2: `loop()`** i denne rækkefølge:
   1. Læs touch og encoder.
   2. Hvis der er input, og `power.onInput(now)` er true: ved touch → `gestures.swallowUntilRelease()`, og encoder-hak kasseres. Hvis der var dvale → `lightSleepExit()`.
   3. Ellers: gesture → `app.on*`, og encoder → `app.onEncoder`.
@@ -761,7 +761,9 @@ void lightSleepEnter(); void lightSleepExit();     // displayOff + CPU 80 MHz / 
   7. Hvert 10. sekund: `bat.update(batteryPercent(), charging())`. Ved `Warn15` → `hapticsPlay(Warn, app.settings().haptics)`. Ved `Critical5` → `app.flush(now)` og `throttle.forceNow()`.
   8. Hvis `throttle.due(now)` → `storeSave` og `throttle.saved(now)`.
   9. `backlightSet(power.backlightPercent(brightnessPercent(step)))`, og `ui::render` + `lv_timer_handler()`, undtagen i Sleep.
-- [ ] **Step 3: `docs/acceptance-v1.md`** er en tjekliste med én linje pr. punkt i specen §3–§11, hver formuleret som en handling og det forventede resultat. Fx: "Commander 4p, langt tryk på sæde 0, vælg commander fra sæde 1, drej +3, vent 2 s → cmd 3, liv 37, dobbeltklik mærkes". Tilføj Review Focus 1–5 som separate linjer.
+- [x] **Step 3: `docs/acceptance-v1.md`** er en tjekliste med én linje pr. punkt i specen §3–§11, hver formuleret som en handling og det forventede resultat. Fx: "Commander 4p, langt tryk på sæde 0, vælg commander fra sæde 1, drej +3, vent 2 s → cmd 3, liv 37, dobbeltklik mærkes". Tilføj Review Focus 1–5 som separate linjer.
+> **Første kørsel på boardet 2026-12-21:** firmwaren starter, visningerne vises, og tallene følger med ved hurtig drejning. Den fulde gennemgang af `docs/acceptance-v1.md` mangler.
+
 - [ ] **Step 4: Verificér på boardet:** `pio run -e knob -t upload`. Gå hele `acceptance-v1.md` igennem, og afkryds hver linje. Træk strømmen midt i et spil, sæt den i igen → `Continue` → samme liv (højst 5 s tabt).
-- [ ] **Step 5: Run** `pio test -e native` → Expected: alle tests PASS.
+- [x] **Step 5: Run** `pio test -e native` → Expected: alle tests PASS.
 - [ ] **Step 6: Commit** `git commit -m "Integration og accepttest v1"`
