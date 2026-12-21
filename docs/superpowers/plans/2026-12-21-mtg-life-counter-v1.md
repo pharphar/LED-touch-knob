@@ -727,15 +727,17 @@ void lightSleepEnter(); void lightSleepExit();     // displayOff + CPU 80 MHz / 
 - Consumes: `App` view model (Task 9–10), `BatteryMonitor` (Task 7), `seatAngleDeg` (Task 5).
 - Produces: `void ui::begin(); void ui::render(const mtg::App& app, const mtg::BatteryMonitor& bat, uint32_t nowMs, uint8_t holdTicks);`
 
-- [ ] **Step 1: Fonte.** `gen_fonts.sh` henter `BarlowCondensed-Bold.ttf` fra `raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/` og kører `npx lv_font_conv --bpp 4 --format lvgl --range 0x30-0x39,0x2D,0x2B,0x2212 --size {110,90,72}`. De genererede `.c`-filer og OFL-licensen committes. Menuer og etiketter bruger LVGL's Montserrat 20 og 24 (`lv_conf.h`).
-- [ ] **Step 2: `theme.h`** indeholder pladsfarverne og `#8B0000` fra Global Constraints. Sektorbaggrunden er `lv_color_mix(seat, black, 51)` (ca. 20 %), og en sektor, der ikke er valgt, er `lv_color_mix(seat, black, 31)`.
-- [ ] **Step 3: Visninger**, opbygget én gang og opdateret i `render` (ingen genskabelse pr. frame):
+> **Implementeret 2026-12-21.** Afvigelser: en ekstra cifferfont `num_48` til ventende ændringer og livet i detaljevisningen. Poison-ikonet tegnes af `tools/icons/gen_poison_icon.py` (A8-maske) i stedet for en PNG. Visningerne ligger i `table_view.cpp`, `detail_view.cpp` og `list_view.cpp` (Boot, Setup og Menu deler én liste) med fælles hjælpere i `ui_internal.h`. `render` sammenligner en nøgle over hele view-modellen og opdaterer kun ved ændringer. Den ventende ændring står ved siden af tallet. `App::lastConfig()` er tilføjet til "Same as last". Env `uisnap` tegner skærmbillederne på computeren (`docs/ui/snapshots-v1.png`). Ikke prøvet på boardet endnu: det sker i opgave 13.
+
+- [x] **Step 1: Fonte.** `gen_fonts.sh` henter `BarlowCondensed-Bold.ttf` fra `raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/` og kører `npx lv_font_conv --bpp 4 --format lvgl --range 0x30-0x39,0x2D,0x2B,0x2212 --size {110,90,72}`. De genererede `.c`-filer og OFL-licensen committes. Menuer og etiketter bruger LVGL's Montserrat 20 og 24 (`lv_conf.h`).
+- [x] **Step 2: `theme.h`** indeholder pladsfarverne og `#8B0000` fra Global Constraints. Sektorbaggrunden er `lv_color_mix(seat, black, 51)` (ca. 20 %), og en sektor, der ikke er valgt, er `lv_color_mix(seat, black, 31)`.
+- [x] **Step 3: Visninger**, opbygget én gang og opdateret i `render` (ingen genskabelse pr. frame):
   - **Bord:** én `lv_arc` pr. sæde (radius 65–180, baggrund i tone eller `#8B0000` ved dødelig tilstand). Kant i fuld farve (8 px yderst) på det valgte sæde. Containeren med liv roteres med `lv_obj_set_style_transform_rotation(seatAngleDeg × 10)` om sit centrum. Fontstørrelsen vælges efter antal spillere (110/90/72). Den ventende ændring står i pladsfarven. Poison-ikon og tal vises, når poison > 0. `LV_SYMBOL_WARNING` vises ved `cmdWarning`.
   - **Midterzonen:** formatet (`Standard`/`Commander`/`Custom`), batteribuen (`showArc`, rød ved `arcRed`), et lyn ved opladning, `Charge`-banneret, `Undo` i vinduet efter nyt spil og holde-ringen (`holdTicks`/4).
   - **Detalje:** hele visningen roteres mod `detailSeat`. Tællerne står på ringen (poison og commander-pladser i kildens farve), og livet står lille i midten.
   - **Menu, Setup og Boot:** én liste med det valgte punkt fremhævet, roteret mod sæde 0. Brightness viser trin 1–5.
-- [ ] **Step 4: Byg** `pio run -e knob` → SUCCESS.
-- [ ] **Step 5: Commit** `git commit -m "UI: visninger, tema og fonte"`
+- [x] **Step 4: Byg** `pio run -e knob` → SUCCESS.
+- [x] **Step 5: Commit** `git commit -m "UI: visninger, tema og fonte"`
 
 ---
 

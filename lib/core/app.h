@@ -51,6 +51,7 @@ class App {
   SetupStep setupStep() const { return setupStep_; }
   bool setupSameSelected() const { return setupSame_; }  // SameAsLast step: true = "Same as last", false = "Change"
   GameConfig draftConfig() const { return draft_; }
+  const GameConfig& lastConfig() const { return lastConfig_; }  // shown on "Same as last"
   MenuItem menuItem() const { return menuItem_; }
   bool adjustingBrightness() const { return adjustingBrightness_; }
   bool newGameUndoVisible(uint32_t nowMs) const;
