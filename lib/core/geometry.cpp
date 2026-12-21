@@ -5,6 +5,7 @@
 namespace mtg {
 
 int16_t seatAngleDeg(uint8_t seat, uint8_t players) {
+  if (players == 0) return 0;
   return static_cast<int16_t>(seat * 360 / players);
 }
 
@@ -14,7 +15,7 @@ bool inCenterZone(int16_t x, int16_t y) {
 }
 
 int8_t ringHitTest(int16_t x, int16_t y, uint8_t count, int16_t offsetDeg) {
-  if (inCenterZone(x, y)) return kHitCenter;
+  if (count == 0 || inCenterZone(x, y)) return kHitCenter;
   const double kRadToDeg = 180.0 / 3.14159265358979323846;
   double angle = std::atan2(-static_cast<double>(x - kCenterXY), static_cast<double>(y - kCenterXY)) * kRadToDeg;
   if (angle < 0) angle += 360.0;

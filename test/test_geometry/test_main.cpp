@@ -37,6 +37,13 @@ void test_center_zone_boundary() {
   TEST_ASSERT_TRUE(inCenterZone(180, 180));
 }
 
+void test_zero_count_guards() {
+  TEST_ASSERT_EQUAL(0, seatAngleDeg(0, 0));
+  TEST_ASSERT_EQUAL(0, seatAngleDeg(3, 0));
+  TEST_ASSERT_EQUAL(kHitCenter, ringHitTest(180, 340, 0, 0));
+  TEST_ASSERT_EQUAL(kHitCenter, hitTest(20, 180, 0));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_hit_4p);
@@ -45,5 +52,6 @@ int main() {
   RUN_TEST(test_seat_angles);
   RUN_TEST(test_outside_circle_maps_to_nearest);
   RUN_TEST(test_center_zone_boundary);
+  RUN_TEST(test_zero_count_guards);
   return UNITY_END();
 }

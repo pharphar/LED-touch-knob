@@ -4,16 +4,20 @@
 
 namespace mtg {
 
-void Effects::haptic(HapticEvent e) {
-  if (hapticCount >= 4) return;
-  if (e == HapticEvent::Tick) {
-    for (uint8_t i = 0; i < hapticCount; i++)
-      if (haptics[i] == HapticEvent::Tick) return;
-  }
-  haptics[hapticCount++] = e;
-}
-
 namespace {
+
+uint8_t hapticPriority(HapticEvent e) {
+  switch (e) {
+    case HapticEvent::Lethal: return 6;
+    case HapticEvent::Double: return 5;
+    case HapticEvent::Warn: return 4;
+    case HapticEvent::Confirm: return 3;
+    case HapticEvent::Select: return 2;
+    case HapticEvent::Bump: return 1;
+    case HapticEvent::Tick: return 0;
+  }
+  return 0;
+}
 
 void merge(Effects& into, const Effects& from) {
   for (uint8_t i = 0; i < from.hapticCount; i++) into.haptic(from.haptics[i]);
@@ -38,6 +42,20 @@ int32_t stepClamped(int32_t value, int16_t detents, int32_t lo, int32_t hi, Effe
 
 }  // namespace
 
+void Effects::haptic(HapticEvent e) {
+  constexpr uint8_t kCap = sizeof(haptics) / sizeof(haptics[0]);
+  for (uint8_t i = 0; i < hapticCount; i++)
+    if (haptics[i] == e) return;
+  const uint8_t prio = hapticPriority(e);
+  uint8_t pos = 0;
+  while (pos < hapticCount && hapticPriority(haptics[pos]) >= prio) pos++;
+  if (pos >= kCap) return;  // full and lower than everything kept
+  uint8_t last = hapticCount < kCap ? hapticCount : static_cast<uint8_t>(kCap - 1);
+  for (uint8_t i = last; i > pos; i--) haptics[i] = haptics[i - 1];
+  haptics[pos] = e;
+  if (hapticCount < kCap) hapticCount++;
+}
+
 App::App(const SavedData& loaded, uint32_t /*nowMs*/)
     : settings_(loaded.settings),
       lastConfig_(loaded.lastConfig),
@@ -54,6 +72,8 @@ void App::startGameForTest(const GameConfig& c, uint32_t /*nowMs*/) {
   selectedSeat_ = -1;
   pending_.clearTarget();
   history_.clear();
+  newGameUndoOpen_ = false;
+  popRestoresLastConfig_ = false;
 }
 
 SavedData App::toSaved() const { return SavedData{settings_, lastConfig_, hasGame_, game_}; }
@@ -77,6 +97,7 @@ void App::commit(Effects& fx) {
   if (r.applied != 0 || r.lifeAlsoChanged) {
     history_.push(snapshot);
     newGameUndoOpen_ = false;  // center-Undo may only restore the previous game
+    popRestoresLastConfig_ = false;
     fx.saveDirty = true;
     fx.redraw = true;
   }
@@ -87,7 +108,10 @@ void App::commit(Effects& fx) {
 void App::enterTable(Effects& fx) {
   commit(fx);
   screen_ = Screen::Table;
-  pending_.setTarget(Target{CounterKind::Life, static_cast<uint8_t>(selectedSeat_), 0});
+  if (selectedSeat_ >= 0)
+    pending_.setTarget(Target{CounterKind::Life, static_cast<uint8_t>(selectedSeat_), 0});
+  else
+    pending_.clearTarget();
   fx.redraw = true;
 }
 
@@ -161,6 +185,8 @@ void App::startGame(const GameConfig& cfg, uint32_t nowMs, Effects& fx) {
     history_.push(game_);
     newGameUndoOpen_ = true;
     newGameUndoStartMs_ = nowMs;
+    popRestoresLastConfig_ = true;
+    prevLastConfig_ = lastConfig_;
   }
   game_ = newGame(cfg);
   lastConfig_ = cfg;
@@ -282,6 +308,7 @@ Effects App::setupEncoder(int16_t detents) {
     case SetupStep::Format:
       draft_.format = static_cast<Format>(
           stepClamped(static_cast<int32_t>(draft_.format), detents, 0, int32_t(Format::Custom), fx));
+      draft_ = makeConfig(draft_.format, draft_.players, draft_.startLife);
       break;
     case SetupStep::CustomLife:
       draft_.startLife = static_cast<uint8_t>(stepClamped(draft_.startLife, detents, 1, 99, fx));
@@ -320,6 +347,9 @@ Effects App::onTap(int16_t x, int16_t y, uint32_t nowMs) {
 Effects App::onLongPress(int16_t x, int16_t y, uint32_t nowMs) {
   Effects fx;
   switch (screen_) {
+    case Screen::Boot:
+    case Screen::Setup:
+    case Screen::Menu: return onTap(x, y, nowMs);  // a slow tap still confirms
     case Screen::Table: {
       const int8_t seat = hitTest(x, y, game_.config.players);
       if (seat == kHitCenter) return fx;
@@ -335,8 +365,8 @@ Effects App::onLongPress(int16_t x, int16_t y, uint32_t nowMs) {
       return fx;
     }
     case Screen::Detail: lastInputMs_ = nowMs; return fx;
-    default: return fx;  // Boot/Setup/Menu: no long press
   }
+  return fx;
 }
 
 Effects App::onHoldTick(uint32_t /*nowMs*/) {
@@ -380,6 +410,8 @@ Effects App::onEncoder(int16_t detents, uint32_t nowMs) {
 Effects App::onTimer(uint32_t nowMs) {
   Effects fx;
   if (pending_.due(nowMs)) commit(fx);
+  if (newGameUndoOpen_ && static_cast<uint32_t>(nowMs - newGameUndoStartMs_) >= kNewGameUndoMs)
+    newGameUndoOpen_ = false;
   if (screen_ == Screen::Detail && static_cast<uint32_t>(nowMs - lastInputMs_) >= kDetailTimeoutMs)
     enterTable(fx);
   if (screen_ == Screen::Menu && static_cast<uint32_t>(nowMs - menuLastInputMs_) >= kMenuTimeoutMs) {
@@ -404,6 +436,8 @@ Effects App::undo(uint32_t /*nowMs*/) {
     fx.redraw = true;
   } else if (history_.pop(game_)) {
     newGameUndoOpen_ = false;
+    if (popRestoresLastConfig_) lastConfig_ = prevLastConfig_;
+    popRestoresLastConfig_ = false;
     dropInvalidSelection();
     fx.haptic(HapticEvent::Bump);
     fx.redraw = true;

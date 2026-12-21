@@ -16,7 +16,12 @@ enum class MenuItem : uint8_t { Undo, NewGame, NewSetup, Brightness, Haptics, Cl
 struct Effects {
   HapticEvent haptics[4] = {}; uint8_t hapticCount = 0;
   bool redraw = false, saveDirty = false, saveNow = false;
-  void haptic(HapticEvent e);  // appends if there is room; drops a Tick if one is already present
+  // Keeps haptics[] ordered by priority, highest first:
+  // Lethal > Double > Warn > Confirm > Select > Bump > Tick. Duplicates are skipped; when all 4 slots
+  // are full the lowest-priority event is dropped.
+  // The main loop plays only haptics[0] per Effects — the most important event — so a DRV2605 GO
+  // never cuts off Lethal/Double.
+  void haptic(HapticEvent e);
 };
 
 constexpr uint32_t kDetailTimeoutMs = 5000;
@@ -90,6 +95,10 @@ class App {
   uint32_t menuLastInputMs_ = 0;
   bool newGameUndoOpen_ = false;
   uint32_t newGameUndoStartMs_ = 0;
+  // Set when a new game replaced a running one and no commit has happened since, i.e. the next history
+  // pop restores the previous game; that pop also restores lastConfig_ to prevLastConfig_.
+  bool popRestoresLastConfig_ = false;
+  GameConfig prevLastConfig_{};
 };
 
 }  // namespace mtg

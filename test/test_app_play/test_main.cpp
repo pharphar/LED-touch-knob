@@ -262,8 +262,61 @@ void test_effects_haptic_cap_and_tick_dedupe() {
   e.haptic(HapticEvent::Select);
   e.haptic(HapticEvent::Double);
   e.haptic(HapticEvent::Lethal);
+  // cap 4, ordered by priority; the lowest (Tick) is dropped
   TEST_ASSERT_EQUAL_UINT8(4, e.hapticCount);
-  TEST_ASSERT_EQUAL(HapticEvent::Double, e.haptics[3]);
+  TEST_ASSERT_EQUAL(HapticEvent::Lethal, e.haptics[0]);
+  TEST_ASSERT_EQUAL(HapticEvent::Double, e.haptics[1]);
+  TEST_ASSERT_EQUAL(HapticEvent::Select, e.haptics[2]);
+  TEST_ASSERT_EQUAL(HapticEvent::Bump, e.haptics[3]);
+  e.haptic(HapticEvent::Tick);  // lower than everything kept: dropped
+  TEST_ASSERT_EQUAL(HapticEvent::Bump, e.haptics[3]);
+}
+
+void test_effects_haptic_priority_order() {
+  Effects e;
+  e.haptic(HapticEvent::Tick);
+  e.haptic(HapticEvent::Bump);
+  e.haptic(HapticEvent::Select);
+  e.haptic(HapticEvent::Bump);  // duplicate skipped
+  TEST_ASSERT_EQUAL_UINT8(3, e.hapticCount);
+  TEST_ASSERT_EQUAL(HapticEvent::Select, e.haptics[0]);
+  e.haptic(HapticEvent::Confirm);
+  e.haptic(HapticEvent::Warn);  // full: Tick dropped
+  TEST_ASSERT_EQUAL_UINT8(4, e.hapticCount);
+  TEST_ASSERT_EQUAL(HapticEvent::Warn, e.haptics[0]);
+  TEST_ASSERT_EQUAL(HapticEvent::Confirm, e.haptics[1]);
+  TEST_ASSERT_EQUAL(HapticEvent::Select, e.haptics[2]);
+  TEST_ASSERT_EQUAL(HapticEvent::Bump, e.haptics[3]);
+  e.haptic(HapticEvent::Lethal);
+  e.haptic(HapticEvent::Double);
+  TEST_ASSERT_EQUAL(HapticEvent::Lethal, e.haptics[0]);
+  TEST_ASSERT_EQUAL(HapticEvent::Double, e.haptics[1]);
+  TEST_ASSERT_EQUAL(HapticEvent::Warn, e.haptics[2]);
+  TEST_ASSERT_EQUAL(HapticEvent::Confirm, e.haptics[3]);
+}
+
+void test_lethal_haptic_first_when_tapping_other_counter() {
+  app->onLongPress(kSeatX[0], kSeatY[0], 0);  // Detail seat 0, poison
+  app->onEncoder(9, 10);
+  app->flush(20);
+  TEST_ASSERT_EQUAL_UINT8(9, app->game().p[0].poison);
+  app->onEncoder(1, 100);
+  Effects e = tapDetailCounter(0, 1, 500);  // another counter within 2 s
+  TEST_ASSERT_EQUAL_UINT8(10, app->game().p[0].poison);
+  TEST_ASSERT_EQUAL(HapticEvent::Lethal, e.haptics[0]);
+  TEST_ASSERT_TRUE(hasHaptic(e, HapticEvent::Select));
+}
+
+void test_lethal_haptic_first_on_commander_21() {
+  app->onLongPress(kSeatX[0], kSeatY[0], 0);
+  tapDetailCounter(0, 1, 10);
+  app->onEncoder(20, 20);
+  app->flush(30);
+  app->onEncoder(1, 40);
+  Effects e = app->onTimer(2040);
+  TEST_ASSERT_EQUAL_UINT8(21, app->game().p[0].cmd[1]);
+  TEST_ASSERT_EQUAL(HapticEvent::Lethal, e.haptics[0]);
+  TEST_ASSERT_EQUAL(HapticEvent::Double, e.haptics[1]);
 }
 
 void test_to_saved_roundtrip() {
@@ -298,6 +351,9 @@ int main() {
   RUN_TEST(test_undo_history_depth_30);
   RUN_TEST(test_flush_commits_and_saves_now);
   RUN_TEST(test_effects_haptic_cap_and_tick_dedupe);
+  RUN_TEST(test_effects_haptic_priority_order);
+  RUN_TEST(test_lethal_haptic_first_when_tapping_other_counter);
+  RUN_TEST(test_lethal_haptic_first_on_commander_21);
   RUN_TEST(test_to_saved_roundtrip);
   int r = UNITY_END();
   delete app;

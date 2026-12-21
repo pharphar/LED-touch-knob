@@ -335,19 +335,112 @@ void test_undo_new_game_restores_valid_selection() {
   TEST_ASSERT_FALSE(app->newGameUndoVisible(90));
 }
 
-void test_boot_setup_menu_ignore_long_press_and_hold() {
+void test_boot_setup_menu_long_press_acts_as_tap_hold_ignored() {
+  // Boot: centre-hold and hold-tick are no-ops
   App a(savedWithGame(), 0);
-  Effects e = a.onLongPress(180, 340, 0);
+  Effects e = a.onCenterHold(0);
   TEST_ASSERT_EQUAL(Screen::Boot, a.screen());
   TEST_ASSERT_EQUAL_UINT8(0, e.hapticCount);
-  e = a.onCenterHold(0);
-  TEST_ASSERT_EQUAL(Screen::Boot, a.screen());
   e = a.onHoldTick(0);
   TEST_ASSERT_EQUAL_UINT8(0, e.hapticCount);
+  // Boot: a slow tap confirms "Continue"
+  e = a.onLongPress(180, 340, 10);
+  TEST_ASSERT_EQUAL(Screen::Table, a.screen());
+  TEST_ASSERT_TRUE(hasHaptic(e, HapticEvent::Select));
+
+  // Setup: a slow tap confirms "Same as last"
+  App b(defaultSaved(), 0);
+  e = b.onCenterHold(0);
+  TEST_ASSERT_EQUAL(Screen::Setup, b.screen());
+  TEST_ASSERT_EQUAL_UINT8(0, b.onHoldTick(0).hapticCount);
+  e = b.onLongPress(180, 340, 10);
+  TEST_ASSERT_EQUAL(Screen::Table, b.screen());
+  TEST_ASSERT_TRUE(e.saveNow);
+
+  // Menu: centre-hold is a no-op, a slow tap confirms the item
   openMenu(0);
   e = app->onCenterHold(10);
   TEST_ASSERT_EQUAL(Screen::Menu, app->screen());
   TEST_ASSERT_EQUAL_UINT8(0, e.hapticCount);
+  TEST_ASSERT_EQUAL_UINT8(0, app->onHoldTick(10).hapticCount);
+  app->onEncoder(static_cast<int16_t>(MenuItem::Close), 20);
+  e = app->onLongPress(180, 340, 30);
+  TEST_ASSERT_EQUAL(Screen::Table, app->screen());
+  TEST_ASSERT_TRUE(hasHaptic(e, HapticEvent::Select));
+}
+
+void test_setup_format_change_normalizes_draft() {
+  App a(defaultSaved(), 0);  // lastConfig Commander 4p
+  TEST_ASSERT_EQUAL(Format::Commander, a.toSaved().lastConfig.format);
+  a.onEncoder(1, 10);
+  a.onTap(0, 0, 20);  // Change
+  a.onEncoder(-1, 30);
+  TEST_ASSERT_EQUAL(Format::Standard, a.draftConfig().format);
+  TEST_ASSERT_EQUAL_UINT8(20, a.draftConfig().startLife);
+  TEST_ASSERT_EQUAL_UINT8(4, a.draftConfig().players);
+  a.onEncoder(1, 40);
+  TEST_ASSERT_EQUAL(Format::Commander, a.draftConfig().format);
+  TEST_ASSERT_EQUAL_UINT8(40, a.draftConfig().startLife);
+}
+
+static void newSetupPlayers(int16_t playerDelta, uint32_t t) {
+  chooseMenu(MenuItem::NewSetup, t);
+  app->onEncoder(1, t);
+  app->onTap(0, 0, t);  // Change
+  app->onTap(0, 0, t);  // Format unchanged -> Players
+  app->onEncoder(playerDelta, t);
+  app->onTap(0, 0, t);  // start
+}
+
+void test_center_undo_of_new_game_restores_last_config() {
+  newSetupPlayers(-2, 100);  // 4p -> 2p
+  TEST_ASSERT_EQUAL_UINT8(2, app->toSaved().lastConfig.players);
+  tapCenter(200);
+  TEST_ASSERT_EQUAL_UINT8(4, app->game().config.players);
+  TEST_ASSERT_EQUAL_UINT8(4, app->toSaved().lastConfig.players);
+  TEST_ASSERT_EQUAL(Format::Commander, app->toSaved().lastConfig.format);
+}
+
+void test_menu_undo_of_new_game_restores_last_config() {
+  newSetupPlayers(-1, 100);  // 4p -> 3p
+  TEST_ASSERT_EQUAL_UINT8(3, app->toSaved().lastConfig.players);
+  chooseMenu(MenuItem::Undo, 200);
+  TEST_ASSERT_EQUAL_UINT8(4, app->game().config.players);
+  TEST_ASSERT_EQUAL_UINT8(4, app->toSaved().lastConfig.players);
+}
+
+void test_undo_after_commit_keeps_last_config() {
+  newSetupPlayers(-2, 100);  // 4p -> 2p
+  tapSeat(0, 200);           // 2p: seat 0 still bottom
+  app->onEncoder(-1, 210);
+  app->flush(220);
+  chooseMenu(MenuItem::Undo, 300);  // pops the change, not the new game
+  TEST_ASSERT_EQUAL_UINT8(2, app->game().config.players);
+  TEST_ASSERT_EQUAL_UINT8(2, app->toSaved().lastConfig.players);
+}
+
+void test_new_game_window_closed_by_timer() {
+  const uint32_t start = 1000;
+  chooseMenu(MenuItem::NewGame, start);
+  TEST_ASSERT_TRUE(app->newGameUndoVisible(start + 5));
+  app->onTimer(start + kNewGameUndoMs);
+  TEST_ASSERT_FALSE(app->newGameUndoVisible(start + 5));
+  TEST_ASSERT_FALSE(app->newGameUndoVisible(start));
+}
+
+void test_detail_timeout_after_undo_drops_selection() {
+  // 2p game, New setup to 4p, open Detail on seat 3, undo pops the 2p game.
+  app->startGameForTest(makeConfig(Format::Standard, 2), 0);
+  newSetupPlayers(2, 10);
+  TEST_ASSERT_EQUAL_UINT8(4, app->game().config.players);
+  app->onLongPress(kSeatX[3], kSeatY[3], 100);
+  TEST_ASSERT_EQUAL(Screen::Detail, app->screen());
+  app->undo(200);
+  TEST_ASSERT_EQUAL_UINT8(2, app->game().config.players);
+  TEST_ASSERT_EQUAL_INT8(-1, app->selectedSeat());
+  app->onTimer(200 + kDetailTimeoutMs);
+  TEST_ASSERT_EQUAL(Screen::Table, app->screen());
+  TEST_ASSERT_FALSE(app->pending().hasTarget());
 }
 
 void test_detail_ring_offset_nonzero_seat() {
@@ -400,7 +493,13 @@ int main() {
   RUN_TEST(test_menu_timeout_saves_brightness);
   RUN_TEST(test_new_setup_fewer_players_clears_selection);
   RUN_TEST(test_undo_new_game_restores_valid_selection);
-  RUN_TEST(test_boot_setup_menu_ignore_long_press_and_hold);
+  RUN_TEST(test_boot_setup_menu_long_press_acts_as_tap_hold_ignored);
+  RUN_TEST(test_setup_format_change_normalizes_draft);
+  RUN_TEST(test_center_undo_of_new_game_restores_last_config);
+  RUN_TEST(test_menu_undo_of_new_game_restores_last_config);
+  RUN_TEST(test_undo_after_commit_keeps_last_config);
+  RUN_TEST(test_new_game_window_closed_by_timer);
+  RUN_TEST(test_detail_timeout_after_undo_drops_selection);
   RUN_TEST(test_detail_ring_offset_nonzero_seat);
   RUN_TEST(test_to_saved_roundtrip);
   int r = UNITY_END();

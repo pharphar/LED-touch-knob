@@ -9,6 +9,11 @@ void GestureDetector::swallowUntilRelease() {
   active_ = false;
 }
 
+uint8_t GestureDetector::holdTicks() const {
+  if (swallowing_ || !active_ || !center_ || cancelled_) return 0;
+  return centerHoldFired_ ? 4 : ticksFired_;
+}
+
 Gesture GestureDetector::update(bool pressed, int16_t x, int16_t y, uint32_t nowMs) {
   if (swallowing_) {
     if (!pressed) swallowing_ = false;

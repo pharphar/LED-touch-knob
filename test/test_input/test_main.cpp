@@ -93,6 +93,50 @@ void test_wraparound_time() {
   expectType(GestureType::LongPress, d.update(true, 180, 330, 0xFFFFFF00u + 600u));
 }
 
+void test_hold_ticks_progress() {
+  GestureDetector d;
+  TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());  // not pressed
+  d.update(true, 180, 180, 0);
+  TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());
+  d.update(true, 180, 180, 500);
+  TEST_ASSERT_EQUAL_UINT8(1, d.holdTicks());
+  d.update(true, 180, 180, 1000);
+  TEST_ASSERT_EQUAL_UINT8(2, d.holdTicks());
+  d.update(true, 180, 180, 1500);
+  TEST_ASSERT_EQUAL_UINT8(3, d.holdTicks());
+  d.update(true, 180, 180, 2000);
+  TEST_ASSERT_EQUAL_UINT8(4, d.holdTicks());  // CenterHold fired
+  d.update(false, 180, 180, 2100);
+  TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());  // released
+}
+
+void test_hold_ticks_zero_outside_center() {
+  GestureDetector d;
+  d.update(true, 180, 330, 0);
+  d.update(true, 180, 330, 1000);
+  TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());
+}
+
+void test_hold_ticks_zero_after_move_cancel() {
+  GestureDetector d;
+  d.update(true, 180, 180, 0);
+  d.update(true, 180, 180, 500);
+  d.update(true, 180, 180, 1000);
+  TEST_ASSERT_EQUAL_UINT8(2, d.holdTicks());
+  d.update(true, 210, 180, 1100);
+  TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());
+}
+
+void test_hold_ticks_zero_while_swallowing() {
+  GestureDetector d;
+  d.update(true, 180, 180, 0);
+  d.update(true, 180, 180, 1000);
+  d.swallowUntilRelease();
+  TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());
+  d.update(true, 180, 180, 1500);
+  TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_tap);
@@ -105,5 +149,9 @@ int main() {
   RUN_TEST(test_center_release_early_is_none);
   RUN_TEST(test_swallow_until_release);
   RUN_TEST(test_wraparound_time);
+  RUN_TEST(test_hold_ticks_progress);
+  RUN_TEST(test_hold_ticks_zero_outside_center);
+  RUN_TEST(test_hold_ticks_zero_after_move_cancel);
+  RUN_TEST(test_hold_ticks_zero_while_swallowing);
   return UNITY_END();
 }
