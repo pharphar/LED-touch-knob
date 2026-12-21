@@ -10,20 +10,18 @@ Specen er skrevet på dansk. Enhedens UI er på engelsk, og UI-tekster står i `
 | Board | Waveshare ESP32-S3-Knob-Touch-LCD-1.8 |
 | Skærm | ST77916, QSPI, 360×360, rund (ca. 46 mm i diameter) |
 | Touch | CST816D |
-| Input | Roterende encoder (antages uden trykknap, se §12) |
+| Input | Roterende encoder uden trykknap. Én puls pr. hak, ikke kvadratur (se §12) |
 | Haptik | DRV2605L |
 | Hukommelse | 16 MB flash, 8 MB PSRAM |
 | Strøm | LiPo-batteri som primær kilde, og den kan også køre på USB (se §8) |
 | Stack | PlatformIO + Arduino + LVGL |
 | Mål | Kun ESP32-S3. Den ekstra ESP32-coprocessor røres ikke. |
 
-**Første skridt, før der flashes noget:** backup af fabriksfirmwaren.
+**Backup af fabriksfirmwaren** blev fravalgt 2026-12-21: fabriksfirmwaren skal ikke bruges igen. Hvis hardwaren skal fejlsøges, er Waveshares demofirmware fallback. ESP32-S3's download-tilstand ligger i ROM, så boardet kan altid flashes igen (BOOT + RESET).
 
-```bash
-esptool.py --chip esp32s3 read_flash 0 0x1000000 factory_backup.bin
-```
+Projektet bruger sin egen `partitions.csv` til 16 MB med en NVS-partition på 24 KB.
 
-Gem også fabrikkens partitionstabel (offset `0x8000`, dekodes med `gen_esp32part.py`). Projektet bruger sin egen `partitions.csv` til 16 MB med en NVS-partition på mindst 24 KB.
+**USB-C:** Stikkets retning vælger, hvilken chip computeren forbindes til. Den ene vej giver ESP32-S3'en (`/dev/cu.usbmodem…`, indbygget USB). Den anden vej giver ESP32-coprocessoren (`/dev/cu.usbserial…`), som ikke må flashes.
 
 ## 2. Afgrænsning af v1
 
@@ -120,7 +118,7 @@ Man drejer for at vælge og trykker for at bekræfte:
 | Tilstand | Hvornår | Hvad sker der |
 |---|---|---|
 | Aktiv | Ved input | Den valgte lysstyrke |
-| Dæmpet | Efter 3 min uden input | Ca. 30 % lysstyrke. Livet kan stadig læses, og intet skjules. |
+| Dæmpet | Efter 3 min uden input | 30 % lysstyrke, eller den valgte, hvis den er lavere. Livet kan stadig læses, og intet skjules. |
 | Dvale | Efter 15 min uden input, **kun på batteri** | Baggrundslyset slukkes, LVGL pauses, og CPU'en går ned i frekvens. RAM bevares, også fortryd-historikken. |
 | Dyb dvale | Efter 60 min i dvale, **kun på batteri** | Spillet gemmes, og der gås i deep sleep. Når den vækkes, starter den på startskærmen med `Continue`. |
 
@@ -128,6 +126,7 @@ Man drejer for at vælge og trykker for at bekræfte:
 - **Det første input vækker kun.** Når skærmen er dæmpet eller i dvale, vækker det første tryk eller drej skærmen og bliver derefter ignoreret. Det ændrer aldrig en værdi.
 - En ventende ændring lægges sammen og gemmes, før der dæmpes.
 - Opvågning fra deep sleep sker via touch-interruptet eller encoderens pin (`ext1`-wakeup), hvis de ligger på RTC-GPIO'er (§12). Ellers dropper man dyb dvale og nøjes med almindelig dvale.
+- Laveste lysstyrke er 20 %. Ved 15 % var skærmen for mørk at læse (§12), så `Brightness` har trinene 20/40/60/80/100 %.
 - Timeouts (3/15/60 min) er konstanter i koden og kan ikke ændres i menuen.
 
 ## 10. Farver, font og sprog
@@ -183,13 +182,19 @@ Princip: få signaler, som er tydeligt forskellige, og stilhed som standard. Eff
 - `Haptics` off i menuen slår alle effekter fra.
 - ROM-biblioteket vælges efter motortypen: bibliotek 6 til LRA og 1–5 til ERM (§12).
 
-## 12. Tjekliste for hardwaren (verificeres på det fysiske board)
+## 12. Tjekliste for hardwaren (verificeret på det fysiske board 2026-12-21)
 
-- [ ] Backup af fabriksfirmwaren (`read_flash 0 0x1000000`) og partitionstabellen (`0x8000`).
-- [ ] Har encoderen en trykknap? Designet afhænger ikke af det, men den kunne få en funktion senere.
-- [ ] Er der batteristik og ladekreds på boardet?
-- [ ] Kan batterispændingen måles via en spændingsdeler til en ADC-pin? Hvilken GPIO?
-- [ ] Kan det registreres, at USB er tilsluttet eller lader? Hvilken GPIO?
-- [ ] Ligger touch-interruptet og encoderens pins på RTC-GPIO'er, så de kan vække fra deep sleep (`ext1`)?
-- [ ] Er haptikmotoren LRA eller ERM? Det bestemmer DRV2605L-biblioteket.
-- [ ] Hvordan styres baggrundslyset (PWM-pin og -frekvens), og hvor lavt kan det dæmpes, før det flimrer?
+Kilder: Waveshares diagram og Arduino-demo samt målinger med bring-up-firmwaren (`pio run -e bringup`). Alle pins står med kilde i `src/board/pins.h`.
+
+- [x] **Backup af fabriksfirmwaren:** fravalgt (se §1).
+- [x] **Chip:** ESP32-S3 med 16 MB flash og 8 MB PSRAM (octal, `qio_opi`). Målt.
+- [x] **Skærm:** ST77916 over QSPI virker med Waveshares init-sekvens og egen driver (`src/hw/lcd_qspi.*`). Billedet vender rigtigt, når USB-kablet peger mod en selv.
+- [x] **Touch:** CST816D på I2C 0x15. Koordinaterne passer præcist uden byt eller spejling. Interruptet (GPIO 9) virker.
+- [x] **Trykknap på encoderen:** nej. Diagrammet har kun A og B (GPIO 8 og 7).
+- [x] **Encoder-type:** ikke kvadratur. Et hak med uret giver én lav puls på A (+1), mod uret én på B (−1). Linjerne aflæses hvert 3. ms med debounce, som i Waveshares `bidi_switch_knob`. Målt: et hak = præcis 1 i begge retninger, og 5 hurtige hak = 5.
+- [x] **Haptikmotor:** diagrammet kalder forbindelserne LRA, mens demoen bruger ERM. Alle 7 effekter kan mærkes tydeligt i LRA-tilstand (bibliotek 6), som derfor bruges. Effekterne finjusteres i opgave 13.
+- [x] **Baggrundslys:** PWM på GPIO 47 (LEDC, 50 kHz, 8 bit), aktiv høj. Ved 15 % er skærmen for mørk at læse, så den laveste lysstyrke er 20 % (§9).
+- [x] **RTC-GPIO'er til deep sleep:** touch-interruptet (GPIO 9) og encoderen (GPIO 8 og 7) ligger alle i GPIO 0–21 og kan derfor vække via `ext1`. Selve vækningen er ikke prøvet endnu (opgave 12).
+- [x] **Batteristik og ladekreds:** ja, ifølge Waveshare: MX1.25-stik til en 3,7 V LiPo og en ladekreds på boardet.
+- [ ] **Batterispænding:** `BATT_ADC` (GPIO 1) måler 5V-skinnen gennem en 10k/10k-deler, ikke batteriet direkte. På USB måles 4,71–4,93 V. Det er ikke målt, hvad den viser på batteri alene. Hvis den ikke følger batteriets spænding, droppes batteriindikatoren i v1 (§8). Kræver et batteri i stikket.
+- [x] **USB-detektering:** nej. Der er ingen VBUS-detektering på S3-siden. Hvis batterimålingen virker, kan en spænding over ca. 4,5 V på `BATT_ADC` tolkes som USB. Ellers antages batteri, og "aldrig dvale på USB" (§9) bortfalder.

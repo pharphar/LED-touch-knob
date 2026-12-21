@@ -6,7 +6,7 @@
 
 **Architecture:** Al spillogik ligger i ren C++ uden Arduino-afhængigheder i `lib/core/` og testes på værtsmaskinen med `pio test -e native` (Unity). Hardwaren (skærm, touch, encoder, haptik, baggrundslys, batteri, NVS, dvale) er tynde adaptere i `src/hw/`. UI'et i `src/ui/` tegner kun ud fra `App`'s view model. `src/main.cpp` binder det sammen: input → `PowerManager` → `GestureDetector` → `App` → `Effects` (haptik, gem, gentegn).
 
-**Tech Stack:** PlatformIO, pioarduino-platformen (Arduino core 3.x / ESP-IDF 5.x), LVGL 9.2, GFX Library for Arduino (ST77916 over QSPI), Adafruit DRV2605 Library, ESP32Encoder (PCNT), Arduino `Preferences` (NVS), Unity (native-test).
+**Tech Stack:** PlatformIO, pioarduino-platformen (Arduino core 3.x / ESP-IDF 5.x), LVGL 9.2, egen ST77916-driver over QSPI (`src/hw/lcd_qspi.*`, esp_lcd), Adafruit DRV2605 Library, egen encoder-aflæsning (esp_timer, 3 ms), Arduino `Preferences` (NVS), Unity (native-test).
 
 **Spec:** `docs/design-v1.md`. Læs den før hver opgave. Paragrafnumre (§) nedenfor henviser til den.
 
@@ -25,7 +25,7 @@
 - Lysstyrke: 5 trin, 20/40/60/80/100 %, og standard er trin 2 (60 %).
 - Pladsfarver: `#E69F00`, `#56B4E9`, `#009E73`, `#CC79A7`. Den dødelige tilstand har baggrunden `#8B0000`. Ingen anden brug af rød end den dødelige tilstand og batteribuen ved 15 %.
 - Haptiske ROM-effekter: Tick 24, Select 4, Double 10, Bump 7, Confirm 1, Lethal 47 (ca. 400 ms), Warn 12.
-- Fabriksfirmwaren må ikke overskrives, før backuppen i Task 1 er taget og verificeret.
+- Backuppen af fabriksfirmwaren blev fravalgt af brugeren 2026-12-21 (se spec §1). Task 1 Step 3 og 6 udgår.
 
 ## Review Focus
 
@@ -91,9 +91,7 @@ build_flags = -DBOARD_HAS_PSRAM -DLV_CONF_INCLUDE_SIMPLE -Isrc -Iinclude
 monitor_speed = 115200
 lib_deps =
   lvgl/lvgl@~9.2.2
-  moononournation/GFX Library for Arduino@^1.5.0
   adafruit/Adafruit DRV2605 Library@^1.2.4
-  madhephaestus/ESP32Encoder@^0.11.7
 
 [env:knob]
 extends = esp32s3
@@ -186,6 +184,8 @@ Expected:
 - Et hak på encoderen giver et konstant antal tællinger, som skrives i `ENC_COUNTS_PER_DETENT`.
 - De 7 haptiske effekter kan mærkes.
 - Batterispændingen ligger mellem 3,3 og 4,2 V med batteri tilsluttet.
+
+> **Udført 2026-12-21.** Resultaterne står i spec §12 og `src/board/pins.h`. Afvigelser fra trinene ovenfor: skærmen bruger en egen esp_lcd-driver i stedet for Arduino_GFX, og encoderen er ikke kvadratur, så ESP32Encoder bruges ikke (puls pr. retning, se `pins.h`). Batterispændingen på batteri alene er stadig ikke målt.
 
 - [ ] **Step 4: Udfyld §12 i `docs/design-v1.md`**
 
@@ -688,10 +688,10 @@ Kræver det fysiske board til verifikation.
 
 ```cpp
 namespace hw {
-bool displayBegin();                  // Arduino_GFX + LVGL 9: draw buffers i PSRAM (2 × 360×40 px), flush-callback
+bool displayBegin();                  // hw::lcdBegin/lcdBlit (src/hw/lcd_qspi.*) + LVGL 9: draw buffers i PSRAM (2 × 360×40 px), flush-callback
 void displayOff(); void displayOn();
 bool touchBegin(); bool touchRead(int16_t& x, int16_t& y); // true = trykket; anvender TP_SWAP/MIRROR fra pins.h
-void encoderBegin(); int16_t encoderTakeDetents();  // tællinger/ENC_COUNTS_PER_DETENT, rest gemmes til næste kald
+void encoderBegin(); int16_t encoderTakeDetents();  // puls pr. retning (A=+1, B=-1), esp_timer hvert ENC_POLL_US; samme logik som src/bringup/bringup.cpp
 bool hapticsBegin(); void hapticsPlay(mtg::HapticEvent e, bool enabled); bool hapticsBusy();
 void backlightBegin(); void backlightSet(uint8_t percent);
 bool batteryAvailable(); int8_t batteryPercent(); bool usbPowered(); bool charging();
