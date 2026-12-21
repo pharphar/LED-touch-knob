@@ -10,6 +10,8 @@
 namespace mtg {
 
 enum class Screen : uint8_t { Boot, Setup, Table, Detail, Menu };
+enum class SetupStep : uint8_t { SameAsLast, Format, CustomLife, Players };
+enum class MenuItem : uint8_t { Undo, NewGame, NewSetup, Brightness, Haptics, Close };
 
 struct Effects {
   HapticEvent haptics[4] = {}; uint8_t hapticCount = 0;
@@ -18,6 +20,7 @@ struct Effects {
 };
 
 constexpr uint32_t kDetailTimeoutMs = 5000;
+constexpr uint32_t kNewGameUndoMs = 10000, kMenuTimeoutMs = 10000;
 
 class App {
  public:
@@ -39,6 +42,14 @@ class App {
   uint8_t detailCounterCount() const;  // 1 + (Commander ? players-1 : 0)
   uint8_t detailCounter() const { return detailCounter_; }
   Target detailTarget(uint8_t counterIdx) const;  // 0 = Poison; i>=1 = Commander from source (detailSeat+i)%players
+  bool bootContinueSelected() const { return bootContinue_; }
+  SetupStep setupStep() const { return setupStep_; }
+  bool setupSameSelected() const { return setupSame_; }  // SameAsLast step: true = "Same as last", false = "Change"
+  GameConfig draftConfig() const { return draft_; }
+  MenuItem menuItem() const { return menuItem_; }
+  bool adjustingBrightness() const { return adjustingBrightness_; }
+  bool newGameUndoVisible(uint32_t nowMs) const;
+  const Settings& settings() const { return settings_; }
   SavedData toSaved() const;
   // for tests: start a game directly
   void startGameForTest(const GameConfig& c, uint32_t nowMs);
@@ -46,9 +57,18 @@ class App {
  private:
   void commit(Effects& fx);
   void enterTable(Effects& fx);
-  Effects tableTap(int16_t x, int16_t y);
+  Effects tableTap(int16_t x, int16_t y, uint32_t nowMs);
   Effects detailTap(int16_t x, int16_t y);
   Effects adjustPending(int16_t detents, uint32_t nowMs);
+  void startGame(const GameConfig& cfg, uint32_t nowMs, Effects& fx);
+  void enterSetup(Effects& fx);
+  void leaveMenu(Effects& fx);
+  void dropInvalidSelection();
+  Effects bootTap();
+  Effects setupTap(uint32_t nowMs);
+  Effects menuTap(uint32_t nowMs);
+  Effects setupEncoder(int16_t detents);
+  Effects menuEncoder(int16_t detents, uint32_t nowMs);
 
   Settings settings_;
   GameConfig lastConfig_;
@@ -61,6 +81,15 @@ class App {
   uint32_t lastInputMs_ = 0;
   Pending pending_;
   History history_;
+  bool bootContinue_ = true;
+  SetupStep setupStep_ = SetupStep::SameAsLast;
+  bool setupSame_ = true;
+  GameConfig draft_;
+  MenuItem menuItem_ = MenuItem::Undo;
+  bool adjustingBrightness_ = false;
+  uint32_t menuLastInputMs_ = 0;
+  bool newGameUndoOpen_ = false;
+  uint32_t newGameUndoStartMs_ = 0;
 };
 
 }  // namespace mtg

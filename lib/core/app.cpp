@@ -13,12 +13,38 @@ void Effects::haptic(HapticEvent e) {
   haptics[hapticCount++] = e;
 }
 
+namespace {
+
+void merge(Effects& into, const Effects& from) {
+  for (uint8_t i = 0; i < from.hapticCount; i++) into.haptic(from.haptics[i]);
+  into.redraw = into.redraw || from.redraw;
+  into.saveDirty = into.saveDirty || from.saveDirty;
+  into.saveNow = into.saveNow || from.saveNow;
+}
+
+// Moves value by detents within [lo, hi] without wrap: Tick + redraw if it changed, Bump if blocked.
+int32_t stepClamped(int32_t value, int16_t detents, int32_t lo, int32_t hi, Effects& fx) {
+  int32_t next = value + detents;
+  if (next < lo || next > hi) {
+    fx.haptic(HapticEvent::Bump);
+    next = next < lo ? lo : hi;
+  }
+  if (next != value) {
+    fx.haptic(HapticEvent::Tick);
+    fx.redraw = true;
+  }
+  return next;
+}
+
+}  // namespace
+
 App::App(const SavedData& loaded, uint32_t /*nowMs*/)
     : settings_(loaded.settings),
       lastConfig_(loaded.lastConfig),
       hasGame_(loaded.hasGame),
       game_(loaded.game),
-      screen_(loaded.hasGame ? Screen::Boot : Screen::Setup) {}
+      screen_(loaded.hasGame ? Screen::Boot : Screen::Setup),
+      draft_(loaded.lastConfig) {}
 
 void App::startGameForTest(const GameConfig& c, uint32_t /*nowMs*/) {
   game_ = newGame(c);
@@ -50,6 +76,7 @@ void App::commit(Effects& fx) {
   const ApplyResult r = apply(game_, t, delta);
   if (r.applied != 0 || r.lifeAlsoChanged) {
     history_.push(snapshot);
+    newGameUndoOpen_ = false;  // center-Undo may only restore the previous game
     fx.saveDirty = true;
     fx.redraw = true;
   }
@@ -64,10 +91,16 @@ void App::enterTable(Effects& fx) {
   fx.redraw = true;
 }
 
-Effects App::tableTap(int16_t x, int16_t y) {
+Effects App::tableTap(int16_t x, int16_t y, uint32_t nowMs) {
   Effects fx;
   const int8_t seat = hitTest(x, y, game_.config.players);
-  if (seat == kHitCenter) return fx;  // undo-new-game window: Task 10
+  if (seat == kHitCenter) {
+    if (!newGameUndoVisible(nowMs)) return fx;
+    pending_.take();  // an uncommitted change in the new game is dropped with it
+    fx = undo(nowMs);
+    newGameUndoOpen_ = false;
+    return fx;
+  }
   if (seat != selectedSeat_) {
     commit(fx);
     selectedSeat_ = seat;
@@ -119,12 +152,169 @@ Effects App::adjustPending(int16_t detents, uint32_t nowMs) {
   return fx;
 }
 
+bool App::newGameUndoVisible(uint32_t nowMs) const {
+  return newGameUndoOpen_ && static_cast<uint32_t>(nowMs - newGameUndoStartMs_) < kNewGameUndoMs;
+}
+
+void App::startGame(const GameConfig& cfg, uint32_t nowMs, Effects& fx) {
+  if (hasGame_) {
+    history_.push(game_);
+    newGameUndoOpen_ = true;
+    newGameUndoStartMs_ = nowMs;
+  }
+  game_ = newGame(cfg);
+  lastConfig_ = cfg;
+  hasGame_ = true;
+  selectedSeat_ = -1;
+  pending_.clearTarget();
+  screen_ = Screen::Table;
+  fx.saveNow = true;
+  fx.redraw = true;
+}
+
+void App::enterSetup(Effects& fx) {
+  screen_ = Screen::Setup;
+  setupStep_ = SetupStep::SameAsLast;
+  setupSame_ = true;
+  draft_ = lastConfig_;
+  fx.redraw = true;
+}
+
+void App::leaveMenu(Effects& fx) {
+  adjustingBrightness_ = false;
+  screen_ = Screen::Table;
+  dropInvalidSelection();
+  if (selectedSeat_ >= 0)
+    pending_.setTarget(Target{CounterKind::Life, static_cast<uint8_t>(selectedSeat_), 0});
+  else
+    pending_.clearTarget();
+  fx.redraw = true;
+}
+
+// After an undo the restored game may have fewer players than the selected seat.
+void App::dropInvalidSelection() {
+  if (selectedSeat_ >= static_cast<int8_t>(game_.config.players)) {
+    selectedSeat_ = -1;
+    pending_.clearTarget();
+  }
+}
+
+Effects App::bootTap() {
+  Effects fx;
+  fx.haptic(HapticEvent::Select);
+  if (bootContinue_) {
+    screen_ = Screen::Table;
+    selectedSeat_ = -1;
+    pending_.clearTarget();
+    fx.redraw = true;
+  } else {
+    enterSetup(fx);
+  }
+  return fx;
+}
+
+Effects App::setupTap(uint32_t nowMs) {
+  Effects fx;
+  fx.haptic(HapticEvent::Select);
+  fx.redraw = true;
+  switch (setupStep_) {
+    case SetupStep::SameAsLast:
+      if (setupSame_) {
+        startGame(lastConfig_, nowMs, fx);
+      } else {
+        draft_.format = lastConfig_.format;
+        setupStep_ = SetupStep::Format;
+      }
+      break;
+    case SetupStep::Format:
+      if (draft_.format == Format::Custom) {
+        draft_.startLife = lastConfig_.format == Format::Custom ? lastConfig_.startLife : 20;
+        setupStep_ = SetupStep::CustomLife;
+      } else {
+        setupStep_ = SetupStep::Players;
+      }
+      break;
+    case SetupStep::CustomLife: setupStep_ = SetupStep::Players; break;
+    case SetupStep::Players:
+      startGame(makeConfig(draft_.format, draft_.players, draft_.startLife), nowMs, fx);
+      break;
+  }
+  return fx;
+}
+
+Effects App::menuTap(uint32_t nowMs) {
+  Effects fx;
+  menuLastInputMs_ = nowMs;
+  fx.haptic(HapticEvent::Select);
+  fx.redraw = true;
+  if (adjustingBrightness_) {
+    adjustingBrightness_ = false;
+    fx.saveNow = true;
+    return fx;
+  }
+  switch (menuItem_) {
+    case MenuItem::Undo:
+      merge(fx, undo(nowMs));
+      leaveMenu(fx);
+      break;
+    case MenuItem::NewGame: {
+      const GameConfig cfg = game_.config;
+      startGame(cfg, nowMs, fx);
+      break;
+    }
+    case MenuItem::NewSetup: enterSetup(fx); break;
+    case MenuItem::Brightness: adjustingBrightness_ = true; break;
+    case MenuItem::Haptics:
+      settings_.haptics = !settings_.haptics;
+      fx.saveNow = true;
+      break;
+    case MenuItem::Close: leaveMenu(fx); break;
+  }
+  return fx;
+}
+
+Effects App::setupEncoder(int16_t detents) {
+  Effects fx;
+  switch (setupStep_) {
+    case SetupStep::SameAsLast:
+      setupSame_ = stepClamped(setupSame_ ? 0 : 1, detents, 0, 1, fx) == 0;
+      break;
+    case SetupStep::Format:
+      draft_.format = static_cast<Format>(
+          stepClamped(static_cast<int32_t>(draft_.format), detents, 0, int32_t(Format::Custom), fx));
+      break;
+    case SetupStep::CustomLife:
+      draft_.startLife = static_cast<uint8_t>(stepClamped(draft_.startLife, detents, 1, 99, fx));
+      break;
+    case SetupStep::Players:
+      draft_.players = static_cast<uint8_t>(stepClamped(draft_.players, detents, 2, kMaxPlayers, fx));
+      break;
+  }
+  return fx;
+}
+
+Effects App::menuEncoder(int16_t detents, uint32_t nowMs) {
+  Effects fx;
+  menuLastInputMs_ = nowMs;
+  if (adjustingBrightness_) {
+    settings_.brightnessStep =
+        static_cast<uint8_t>(stepClamped(settings_.brightnessStep, detents, 0, kBrightnessSteps - 1, fx));
+  } else {
+    menuItem_ = static_cast<MenuItem>(
+        stepClamped(static_cast<int32_t>(menuItem_), detents, 0, int32_t(MenuItem::Close), fx));
+  }
+  return fx;
+}
+
 Effects App::onTap(int16_t x, int16_t y, uint32_t nowMs) {
   switch (screen_) {
-    case Screen::Table: return tableTap(x, y);
+    case Screen::Boot: return bootTap();
+    case Screen::Setup: return setupTap(nowMs);
+    case Screen::Table: return tableTap(x, y, nowMs);
     case Screen::Detail: lastInputMs_ = nowMs; return detailTap(x, y);
-    default: return Effects{};  // Boot/Setup/Menu: Task 10
+    case Screen::Menu: return menuTap(nowMs);
   }
+  return Effects{};
 }
 
 Effects App::onLongPress(int16_t x, int16_t y, uint32_t nowMs) {
@@ -145,12 +335,30 @@ Effects App::onLongPress(int16_t x, int16_t y, uint32_t nowMs) {
       return fx;
     }
     case Screen::Detail: lastInputMs_ = nowMs; return fx;
-    default: return fx;  // Boot/Setup/Menu: Task 10
+    default: return fx;  // Boot/Setup/Menu: no long press
   }
 }
 
-Effects App::onHoldTick(uint32_t /*nowMs*/) { return Effects{}; }    // Task 10
-Effects App::onCenterHold(uint32_t /*nowMs*/) { return Effects{}; }  // Task 10
+Effects App::onHoldTick(uint32_t /*nowMs*/) {
+  Effects fx;
+  if (screen_ != Screen::Table && screen_ != Screen::Detail) return fx;
+  fx.haptic(HapticEvent::Tick);
+  fx.redraw = true;
+  return fx;
+}
+
+Effects App::onCenterHold(uint32_t nowMs) {
+  Effects fx;
+  if (screen_ != Screen::Table && screen_ != Screen::Detail) return fx;
+  commit(fx);
+  screen_ = Screen::Menu;
+  menuItem_ = MenuItem::Undo;
+  adjustingBrightness_ = false;
+  menuLastInputMs_ = nowMs;
+  fx.haptic(HapticEvent::Confirm);
+  fx.redraw = true;
+  return fx;
+}
 
 Effects App::onEncoder(int16_t detents, uint32_t nowMs) {
   switch (screen_) {
@@ -158,8 +366,15 @@ Effects App::onEncoder(int16_t detents, uint32_t nowMs) {
       if (selectedSeat_ < 0) return Effects{};
       return adjustPending(detents, nowMs);
     case Screen::Detail: lastInputMs_ = nowMs; return adjustPending(detents, nowMs);
-    default: return Effects{};  // Boot/Setup/Menu: Task 10
+    case Screen::Boot: {
+      Effects fx;
+      bootContinue_ = stepClamped(bootContinue_ ? 0 : 1, detents, 0, 1, fx) == 0;
+      return fx;
+    }
+    case Screen::Setup: return setupEncoder(detents);
+    case Screen::Menu: return menuEncoder(detents, nowMs);
   }
+  return Effects{};
 }
 
 Effects App::onTimer(uint32_t nowMs) {
@@ -167,6 +382,10 @@ Effects App::onTimer(uint32_t nowMs) {
   if (pending_.due(nowMs)) commit(fx);
   if (screen_ == Screen::Detail && static_cast<uint32_t>(nowMs - lastInputMs_) >= kDetailTimeoutMs)
     enterTable(fx);
+  if (screen_ == Screen::Menu && static_cast<uint32_t>(nowMs - menuLastInputMs_) >= kMenuTimeoutMs) {
+    if (adjustingBrightness_) fx.saveNow = true;
+    leaveMenu(fx);
+  }
   return fx;
 }
 
@@ -184,6 +403,8 @@ Effects App::undo(uint32_t /*nowMs*/) {
     fx.haptic(HapticEvent::Bump);
     fx.redraw = true;
   } else if (history_.pop(game_)) {
+    newGameUndoOpen_ = false;
+    dropInvalidSelection();
     fx.haptic(HapticEvent::Bump);
     fx.redraw = true;
     fx.saveDirty = true;
