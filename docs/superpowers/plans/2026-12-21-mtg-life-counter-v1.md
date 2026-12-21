@@ -707,6 +707,8 @@ void lightSleepEnter(); void lightSleepExit();     // displayOff + CPU 80 MHz / 
 - `hapticsBusy()` læser GO-bitten.
 - `batteryPercent` er gennemsnittet af 8 målinger → `lipoPercent`, og giver −1 hvis `PIN_BAT_ADC == -1`.
 
+> **Implementeret 2026-12-21.** Afvigelser: alle adaptere deler én header, `src/hw/hw.h`, med `.cpp`-filerne `display`, `touch`, `encoder`, `haptics`, `power_io` (baggrundslys og strøm), `store` og `sleep`. `include/lv_conf.h` er oprettet her (opgave 12 udvider den), og `-DLV_KCONFIG_IGNORE` er nødvendig, ellers fejler LVGL's assembly-filer. Verifikationen sker med env `hwtest` (`src/hwtest/hwtest.cpp`) i stedet for en midlertidig `main.cpp`. `src/main.cpp` er en pladsholder til opgave 13. Uden ladestatus-pin gælder: USB = skinne over 4,5 V, og `charging()` = `usbPowered()`.
+
 - [ ] **Step 1: Implementér adapterne.** De er tynde wrappers uden logik. Al beslutningslogik ligger i `lib/core`.
 - [ ] **Step 2: Byg** `pio run -e knob` → Expected: SUCCESS.
 - [ ] **Step 3: Verificér på boardet** med en midlertidig `main.cpp`, der gemmer og indlæser `SavedData` med liv 37, genstarter, og skriver det ud: `37` efter genstart. Alle 7 haptiske hændelser kan mærkes, og Lethal varer ca. 400 ms. `backlightSet(30)` kan læses uden flimmer.
