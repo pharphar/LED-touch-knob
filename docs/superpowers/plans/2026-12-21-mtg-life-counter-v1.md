@@ -750,8 +750,8 @@ void lightSleepEnter(); void lightSleepExit();     // displayOff + CPU 80 MHz / 
   2. Hvis der er input, og `power.onInput(now)` er true: ved touch → `gestures.swallowUntilRelease()`, og encoder-hak kasseres. Hvis der var dvale → `lightSleepExit()`.
   3. Ellers: gesture → `app.on*`, og encoder → `app.onEncoder`.
   4. `app.onTimer(now)`.
-  5. Udfør `Effects`: `hapticsPlay` for hver, `throttle.markDirty`/`forceNow`, redraw.
-  6. `power.update(now, usbPowered())`: ved overgangen til Dimmed → `app.flush`. Ved Sleep → `lightSleepEnter()`. Ved DeepSleep → `storeSave(app.toSaved())` og `deepSleepEnter()`.
+  5. Udfør `Effects`: `hapticsPlay(haptics[0])`, kun den vigtigste hændelse (se kontrakten i `app.h`), `throttle.markDirty`/`forceNow`, redraw. Ringen ved hold i midten tegnes ud fra `gestures.holdTicks()`.
+  6. `power.update(now, usbPowered())`: ved enhver overgang væk fra Active → `app.flush`. Ved Sleep → `lightSleepEnter()`. Ved DeepSleep → `app.flush`, `storeSave(app.toSaved())` og `deepSleepEnter()`. Læs `power.state()` før `onInput()` i trin 2, så det kan afgøres, om `lightSleepExit()` skal kaldes.
   7. Hvert 10. sekund: `bat.update(batteryPercent(), charging())`. Ved `Warn15` → `hapticsPlay(Warn, app.settings().haptics)`. Ved `Critical5` → `app.flush(now)` og `throttle.forceNow()`.
   8. Hvis `throttle.due(now)` → `storeSave` og `throttle.saved(now)`.
   9. `backlightSet(power.backlightPercent(brightnessPercent(step)))`, og `ui::render` + `lv_timer_handler()`, undtagen i Sleep.
