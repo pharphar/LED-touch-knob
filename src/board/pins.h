@@ -37,7 +37,11 @@ constexpr bool HAPTIC_IS_LRA = true;
 // --- Encoder (uden trykknap) -------------------------------------------------
 constexpr int PIN_ENC_A = 8;     // [S] EC1_A, 10k pull-up (R60)
 constexpr int PIN_ENC_B = 7;     // [S] EC1_B, 10k pull-up (R59)
-constexpr int ENC_COUNTS_PER_DETENT = 4;  // kvadratur-kanter pr. hak. VERIFY
+// Ikke kvadratur: et hak med uret giver én lav puls på A (+1), mod uret én på B (-1).
+// [D] bidi_switch_knob.c: aflæs hvert 3. ms, tæl når linjen går høj efter >= 2 lave aflæsninger.
+// [HW] 2026-12-21: kvadratur-dekodning gav +1/-1 pr. hak, dvs. netto 0.
+constexpr uint32_t ENC_POLL_US = 3000;
+constexpr uint8_t ENC_DEBOUNCE_TICKS = 2;
 
 // --- Strøm -------------------------------------------------------------------
 // [S] BATT_ADC måler 5V-skinnen gennem 10k/10k, ikke batteriet direkte. VERIFY

@@ -2,33 +2,50 @@
 // touch, encoder, haptik og spændingsmåling. Output på USB-seriel, 115200.
 //
 // Betjening:
-//   - Drej knappen: baggrundslys op/ned i trin på 5 %. Rå encoder-tællinger skrives ud.
+//   - Drej knappen: baggrundslys op/ned 5 % pr. hak. Encoder-tællingen skrives ud.
 //   - Kort tryk på skærmen: tegner en prik og spiller næste haptiske effekt.
 //   - Langt tryk (>1 s): skifter mellem LRA- og ERM-tilstand og rydder prikkerne.
 #include <Adafruit_DRV2605.h>
 #include <Arduino.h>
 #include <Wire.h>
 #include <esp_chip_info.h>
+#include <esp_timer.h>
 
 #include "board/pins.h"
 #include "hw/lcd_qspi.h"
 
 namespace {
 
-// ---- Encoder: kvadratur-dekoder i interrupt -------------------------------
+// ---- Encoder: puls pr. retning, som Waveshares bidi_switch_knob ----------
+// Knappen er ikke en kvadratur-encoder: et hak med uret giver en lav puls på A,
+// et hak mod uret en lav puls på B. Begge linjer aflæses hvert 3. ms, og en puls
+// tælles, når linjen går høj igen efter at have været stabilt lav i 2 aflæsninger.
 volatile int32_t encCount = 0;
-volatile uint8_t encState = 0;
+esp_timer_handle_t encTimer = nullptr;
 
-void IRAM_ATTR onEncoderEdge() {
-  // Tabel over gyldige overgange (forrige<<2 | nuværende) → -1, 0, +1.
-  static const int8_t kTable[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
-  const uint8_t now = static_cast<uint8_t>((digitalRead(PIN_ENC_A) << 1) | digitalRead(PIN_ENC_B));
-  encCount += kTable[(encState << 2) | now];
-  encState = now;
+struct EncChannel {
+  int pin;
+  int8_t delta;
+  uint8_t prev;
+  uint8_t lowTicks;
+};
+EncChannel encCh[2] = {{PIN_ENC_A, +1, 1, 0}, {PIN_ENC_B, -1, 1, 0}};
+
+void pollEncoder(void*) {
+  for (EncChannel& c : encCh) {
+    const uint8_t level = static_cast<uint8_t>(digitalRead(c.pin));
+    if (level == 0) {
+      c.lowTicks = (c.prev == 0 && c.lowTicks < 255) ? c.lowTicks + 1 : 0;
+    } else {
+      if (c.prev == 0 && c.lowTicks + 1 >= ENC_DEBOUNCE_TICKS) encCount += c.delta;
+      c.lowTicks = 0;
+    }
+    c.prev = level;
+  }
 }
 
 volatile uint32_t tpIntEdges = 0;
-void IRAM_ATTR onTouchInt() { tpIntEdges++; }
+void IRAM_ATTR onTouchInt() { tpIntEdges = tpIntEdges + 1; }
 
 // ---- Haptik ---------------------------------------------------------------
 Adafruit_DRV2605 drv;
@@ -124,6 +141,7 @@ bool longFired = false;
 int32_t lastEnc = 0;
 int32_t encAtLastStep = 0;
 uint32_t lastStatus = 0;
+uint32_t statusCount = 0;
 
 }  // namespace
 
@@ -170,9 +188,12 @@ void setup() {
 
   pinMode(PIN_ENC_A, INPUT);
   pinMode(PIN_ENC_B, INPUT);
-  encState = static_cast<uint8_t>((digitalRead(PIN_ENC_A) << 1) | digitalRead(PIN_ENC_B));
-  attachInterrupt(PIN_ENC_A, onEncoderEdge, CHANGE);
-  attachInterrupt(PIN_ENC_B, onEncoderEdge, CHANGE);
+  for (EncChannel& c : encCh) c.prev = static_cast<uint8_t>(digitalRead(c.pin));
+  const esp_timer_create_args_t encArgs = {.callback = pollEncoder, .arg = nullptr,
+                                           .dispatch_method = ESP_TIMER_TASK,
+                                           .name = "enc", .skip_unhandled_events = true};
+  esp_timer_create(&encArgs, &encTimer);
+  esp_timer_start_periodic(encTimer, ENC_POLL_US);
 
   analogReadResolution(12);
   Serial.println("Klar. Drej, tryk og hold for at teste.");
@@ -181,16 +202,16 @@ void setup() {
 void loop() {
   const uint32_t now = millis();
 
-  // Encoder: skriv rå tællinger og justér lys pr. ENC_COUNTS_PER_DETENT.
+  // Encoder: én tælling = ét hak. Skriv tællingen og justér lyset 5 % pr. hak.
   const int32_t enc = encCount;
   if (enc != lastEnc) {
     Serial.printf("[encoder] rå tælling %ld (ændring %+ld)\n", static_cast<long>(enc),
                   static_cast<long>(enc - lastEnc));
     lastEnc = enc;
   }
-  const int32_t steps = (enc - encAtLastStep) / ENC_COUNTS_PER_DETENT;
+  const int32_t steps = enc - encAtLastStep;
   if (steps != 0) {
-    encAtLastStep += steps * ENC_COUNTS_PER_DETENT;
+    encAtLastStep = enc;
     setBacklight(backlightPct + 5 * steps);
   }
 
@@ -219,6 +240,11 @@ void loop() {
     Serial.printf("[status] BATT_ADC %lu mV -> skinne %.2f V | TP_INT-flanker %lu | lys %d %%\n",
                   static_cast<unsigned long>(mv), mv * BAT_DIVIDER / 1000.0f,
                   static_cast<unsigned long>(tpIntEdges), backlightPct);
+    if (++statusCount % 5 == 0) {  // chip-linjen gentages, så den kan ses uden RESET
+      Serial.printf("[chip] flash %u MB, PSRAM %u KB, haptik %s\n",
+                    ESP.getFlashChipSize() / (1024 * 1024), ESP.getPsramSize() / 1024,
+                    lraMode ? "LRA" : "ERM");
+    }
   }
   delay(15);
 }
