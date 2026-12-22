@@ -280,4 +280,4 @@ class Module {
 **Files:** Create `docs/acceptance-pomodoro-v1.md`
 
 - Tjekliste med én linje pr. punkt i §2–§7 og Review Focus 1–5, formuleret som handling og forventet resultat.
-- [x] **Step 1:** Skriv tjeklisten. **Step 2:** Byg `mtg-knob.bin`, brugeren flasher og gennemgår. Et gemt MTG-spil fra før opdateringen skal kunne fortsættes. **Step 3:** Ret fejl. **Step 4: Commit.**
+- [x] **Step 1:** Skriv tjeklisten. **Step 2 (delvist ✓ 2026-12-22):** Byg `mtg-knob.bin`, brugeren flasher og gennemgår. Startskærm og pomodoro kører på boardet; fuld gennemgang af tjeklisten udestår. Et gemt MTG-spil fra før opdateringen skal kunne fortsættes. **Step 3:** Ret fejl. **Step 4: Commit.**
