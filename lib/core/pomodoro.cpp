@@ -1,5 +1,7 @@
 #include "pomodoro.h"
 
+#include "pomo_persist.h"
+
 namespace mtg {
 
 namespace {
@@ -269,6 +271,33 @@ PomoEffects Pomodoro::leave(uint32_t nowMs) {
   fx.wake = false;
   fx.alarm = false;
   return fx;
+}
+
+PomoSaved Pomodoro::toSaved(uint32_t nowMs) const {
+  Pomodoro p = *this;
+  PomoEffects ignored;
+  p.expire(nowMs, ignored);  // the period may have run out before onTimer saw it
+  PomoSaved s{p.config_, p.phase_, PomoState::Waiting, 0, p.roundDone(), p.completed_};
+  if (p.state_ == PomoState::Running || p.state_ == PomoState::Paused) {
+    s.state = PomoState::Paused;
+    s.remainingMs = p.remainingMs(nowMs);
+  }
+  return s;
+}
+
+Pomodoro Pomodoro::fromSaved(const PomoSaved& s, uint32_t nowMs) {
+  Pomodoro p(s.config, nowMs);
+  p.phase_ = s.phase;
+  p.roundDone_ = s.roundDone;
+  p.completed_ = s.completed;
+  if (s.state == PomoState::Running || s.state == PomoState::Paused) {
+    // The period's own length is not saved: the ring uses the configured one, or the time left if that is longer.
+    const uint32_t configured = p.periodMs();
+    p.lengthMs_ = s.remainingMs > configured ? s.remainingMs : configured;
+    p.pausedMs_ = s.remainingMs;
+    p.state_ = PomoState::Paused;
+  }
+  return p;
 }
 
 }  // namespace mtg

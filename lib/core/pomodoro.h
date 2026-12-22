@@ -20,6 +20,8 @@ constexpr uint8_t kPomoMinRounds = 2, kPomoMaxRounds = 6;
 constexpr uint32_t kAlarmRepeatMs = 30000, kAlarmMaxMs = 300000;
 constexpr uint32_t kPomoMenuTimeoutMs = 10000, kPomoSaveIntervalMs = 60000;
 
+struct PomoSaved;  // pomo_persist.h
+
 struct PomoEffects {
   HapticEvent haptic = HapticEvent::Tick; bool hasHaptic = false;
   bool alarm = false;  // play the alarm pattern now (only if config.alarm)
@@ -41,6 +43,9 @@ class Pomodoro {
   // Leaving the app: Running -> Paused and closes the menu; saveNow only if something changed. A period
   // that has already run out still ends in Alarm, but without wake/alarm on the way out.
   PomoEffects leave(uint32_t nowMs);
+  // Power loss: a running period is saved as Paused, an ended one as Waiting for the next.
+  PomoSaved toSaved(uint32_t nowMs) const;
+  static Pomodoro fromSaved(const PomoSaved& s, uint32_t nowMs);  // never Running or Alarm
   // view model
   PomoScreen screen() const { return screen_; }
   PomoState state() const { return state_; }
