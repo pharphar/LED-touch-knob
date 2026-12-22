@@ -342,21 +342,13 @@ void test_turn_while_running_does_nothing() {
   TEST_ASSERT_EQUAL_UINT32(25 * kMin - 20, p.remainingMs(30));
 }
 
-// M2: once the alarm is silenced, turning sets the length of the next period, as in Waiting.
-void test_turn_in_silenced_alarm_sets_next_length() {
+// Turning in a silenced Alarm does nothing either: the alarm screen could not show the new length.
+void test_turn_in_silenced_alarm_does_nothing() {
   Pomodoro a = make();
   const uint32_t end = runPeriod(a, 0);
   a.onTap(end);  // silence
-  TEST_ASSERT_TRUE(hapticIs(a.onEncoder(3, end), HapticEvent::Tick));
-  TEST_ASSERT_EQUAL_UINT32(8 * kMin, a.periodMs());
-  TEST_ASSERT_EQUAL(5, a.config().breakMin);
-  TEST_ASSERT_TRUE(hapticIs(a.onEncoder(-100, end), HapticEvent::Bump));
-  TEST_ASSERT_EQUAL_UINT32(kMin, a.periodMs());
-  a.onEncoder(1, end);
-  a.onTap(end + 10);
-  TEST_ASSERT_TRUE(a.state() == PomoState::Running);
-  TEST_ASSERT_TRUE(a.phase() == Phase::Break);
-  TEST_ASSERT_EQUAL_UINT32(2 * kMin, a.remainingMs(end + 10));
+  TEST_ASSERT_FALSE(a.onEncoder(3, end).hasHaptic);
+  TEST_ASSERT_EQUAL_UINT32(5 * kMin, a.periodMs());
 }
 
 void test_hold_opens_menu_and_clamps_selection() {
@@ -618,7 +610,7 @@ int main(int, char**) {
   RUN_TEST(test_long_break_after_rounds);
   RUN_TEST(test_turn_in_waiting_sets_next_length_only);
   RUN_TEST(test_turn_while_running_does_nothing);
-  RUN_TEST(test_turn_in_silenced_alarm_sets_next_length);
+  RUN_TEST(test_turn_in_silenced_alarm_does_nothing);
   RUN_TEST(test_hold_opens_menu_and_clamps_selection);
   RUN_TEST(test_timer_runs_while_menu_open_and_end_closes_it);
   RUN_TEST(test_menu_skip_does_not_count_focus);

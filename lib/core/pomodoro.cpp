@@ -197,8 +197,7 @@ PomoEffects Pomodoro::onEncoder(int16_t d, uint32_t nowMs) {
   PomoEffects fx;
   if (d == 0 || expire(nowMs, fx) || silence(fx)) return fx;
   if (screen_ == PomoScreen::Timer) {
-    // Waiting, or Alarm once silenced: sets the one-off length of the next period.
-    if (state_ != PomoState::Waiting && state_ != PomoState::Alarm) return fx;
+    if (state_ != PomoState::Waiting) return fx;
     const uint8_t current = static_cast<uint8_t>(periodMs() / kMsPerMin);
     uint8_t next = current;
     stepValue(next, d, kPomoMinMinutes, kPomoMaxMinutes, fx);
