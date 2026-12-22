@@ -15,7 +15,7 @@ class LauncherModule final : public Module {
   void onTimer(uint32_t) override {}
   void flush(uint32_t) override {}
   bool save(uint32_t) override { return true; }  // den sidst brugte app gemmes af værten i sys
-  mtg::PowerPolicy policy() const override { return mtg::kDefaultPolicy; }
+  mtg::PowerPolicy policy(uint32_t) const override { return mtg::kDefaultPolicy; }
   int16_t centerRadius() const override { return mtg::kCenterZoneR; }
   void render(const mtg::BatteryMonitor& bat, uint32_t nowMs, uint8_t holdTicks) override;
 

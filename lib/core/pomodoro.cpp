@@ -30,16 +30,6 @@ void stepValue(uint8_t& value, int16_t d, uint8_t lo, uint8_t hi, PomoEffects& f
 
 }  // namespace
 
-PowerPolicy pomoPolicy(PomoState s) {
-  switch (s) {
-    case PomoState::Waiting: return kDefaultPolicy;
-    case PomoState::Running: return PowerPolicy{kPomoRunningDimMs, true, false};
-    case PomoState::Paused: return PowerPolicy{kDimAfterMs, true, false};
-    case PomoState::Alarm: return PowerPolicy{kDimAfterMs, false, false};
-  }
-  return kDefaultPolicy;
-}
-
 PomoConfig defaultPomoConfig() { return PomoConfig{25, 5, 15, 4, true}; }
 
 Pomodoro::Pomodoro(const PomoConfig& c, uint32_t /*nowMs*/) : config_(c) {}
@@ -308,6 +298,19 @@ Pomodoro Pomodoro::fromSaved(const PomoSaved& s, uint32_t nowMs) {
     p.state_ = PomoState::Paused;
   }
   return p;
+}
+
+PowerPolicy pomoPolicy(const Pomodoro& p, uint32_t nowMs) {
+  switch (p.state()) {
+    case PomoState::Waiting: return kDefaultPolicy;
+    case PomoState::Running: return PowerPolicy{kPomoRunningDimMs, true, false};
+    case PomoState::Paused: return PowerPolicy{kDimAfterMs, true, false};
+    case PomoState::Alarm: {
+      const bool ringing = !p.alarmSilenced() && p.overtimeMs(nowMs) < kAlarmMaxMs;
+      return PowerPolicy{kDimAfterMs, !ringing, false};
+    }
+  }
+  return kDefaultPolicy;
 }
 
 }  // namespace mtg

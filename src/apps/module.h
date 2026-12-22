@@ -33,7 +33,7 @@ class Module {
   virtual void onTimer(uint32_t nowMs) = 0;
   virtual void flush(uint32_t nowMs) = 0;  // før dæmpning og dyb dvale
   virtual bool save(uint32_t nowMs) = 0;   // skriv egen blob nu; true = gemt (eller intet at gemme)
-  virtual mtg::PowerPolicy policy() const = 0;
+  virtual mtg::PowerPolicy policy(uint32_t nowMs) const = 0;
   virtual int16_t centerRadius() const = 0;
   virtual void render(const mtg::BatteryMonitor& bat, uint32_t nowMs, uint8_t holdTicks) = 0;
   virtual ~Module() = default;

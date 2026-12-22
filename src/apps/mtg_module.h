@@ -16,7 +16,7 @@ class MtgModule final : public Module {
   void onTimer(uint32_t nowMs) override;
   void flush(uint32_t nowMs) override;
   bool save(uint32_t nowMs) override;
-  mtg::PowerPolicy policy() const override { return mtg::kDefaultPolicy; }
+  mtg::PowerPolicy policy(uint32_t) const override { return mtg::kDefaultPolicy; }
   int16_t centerRadius() const override { return mtg::kCenterZoneR; }
   void render(const mtg::BatteryMonitor& bat, uint32_t nowMs, uint8_t holdTicks) override;
 

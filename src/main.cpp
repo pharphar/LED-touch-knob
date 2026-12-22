@@ -189,12 +189,13 @@ void loop() {
   }
   wasPressed = pressed;
 
-  // 3. Hændelser til det aktive modul.
+  // 3. Hændelser til det aktive modul. Har en gestus bedt om Home eller en app, får det gamle modul
+  // ikke mere i denne runde.
   app.onGesture(gestures.update(pressed, lastX, lastY, now), now);
-  if (detents != 0) app.onEncoder(detents, now);
+  if (detents != 0 && pendingSwitch == kNoSwitch) app.onEncoder(detents, now);
 
   // 4. Timere. Kun det aktive modul (pomodoro sættes på pause, når den forlades).
-  app.onTimer(now);
+  if (pendingSwitch == kNoSwitch) app.onTimer(now);
 
   // 5. Skift app (Home, eller tryk på startskærmen).
   if (pendingSwitch != kNoSwitch) {
@@ -210,7 +211,7 @@ void loop() {
     onUsb = hw::usbPowered();
   }
   const mtg::PowerState prev = power->state();
-  const mtg::PowerState state = power->update(now, onUsb, current.policy());
+  const mtg::PowerState state = power->update(now, onUsb, current.policy(now));
   if (state != prev) {
     if (prev == mtg::PowerState::Active) current.flush(now);
     if (state == mtg::PowerState::Sleep) hw::lightSleepEnter();

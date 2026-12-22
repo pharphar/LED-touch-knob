@@ -15,7 +15,7 @@ class PomoModule final : public Module {
   void onTimer(uint32_t nowMs) override;
   void flush(uint32_t) override {}  // intet ventende: resttiden gemmes hvert minut og ved pause
   bool save(uint32_t nowMs) override;
-  mtg::PowerPolicy policy() const override { return mtg::pomoPolicy(pomo_.state()); }
+  mtg::PowerPolicy policy(uint32_t nowMs) const override { return mtg::pomoPolicy(pomo_, nowMs); }
   int16_t centerRadius() const override { return kHoldRadius; }
   void render(const mtg::BatteryMonitor& bat, uint32_t nowMs, uint8_t holdTicks) override;
 

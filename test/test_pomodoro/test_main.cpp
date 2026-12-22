@@ -463,12 +463,29 @@ static void expectPolicy(const PowerPolicy& want, const PowerPolicy& got) {
   TEST_ASSERT_EQUAL(want.deepSleepAllowed, got.deepSleepAllowed);
 }
 
-// Spec §6 + ruling B: dim after 1 min while running, never deep sleep unless waiting, no screen-off in Alarm.
+// Spec §6 + ruling B: dim after 1 min while running, never deep sleep unless waiting; the screen stays on
+// only while the alarm is ringing (not silenced, overtime < 5 min).
 void test_power_policy_per_state() {
-  expectPolicy(kDefaultPolicy, pomoPolicy(PomoState::Waiting));
-  expectPolicy(PowerPolicy{60000, true, false}, pomoPolicy(PomoState::Running));
-  expectPolicy(PowerPolicy{kDimAfterMs, true, false}, pomoPolicy(PomoState::Paused));
-  expectPolicy(PowerPolicy{kDimAfterMs, false, false}, pomoPolicy(PomoState::Alarm));
+  Pomodoro p = make();
+  expectPolicy(kDefaultPolicy, pomoPolicy(p, 0));
+  p.onTap(0);
+  expectPolicy(PowerPolicy{60000, true, false}, pomoPolicy(p, 1000));
+  p.onTap(1000);
+  TEST_ASSERT_EQUAL((int)PomoState::Paused, (int)p.state());
+  expectPolicy(PowerPolicy{kDimAfterMs, true, false}, pomoPolicy(p, 2000));
+}
+
+void test_power_policy_alarm_ringing_then_not() {
+  Pomodoro p = make();
+  const uint32_t end = runPeriod(p, 0);
+  TEST_ASSERT_EQUAL((int)PomoState::Alarm, (int)p.state());
+  const PowerPolicy ringing{kDimAfterMs, false, false}, quiet{kDimAfterMs, true, false};
+  expectPolicy(ringing, pomoPolicy(p, end));
+  expectPolicy(ringing, pomoPolicy(p, end + kAlarmMaxMs - 1));
+  expectPolicy(quiet, pomoPolicy(p, end + kAlarmMaxMs));  // the 5 minutes have run out
+  p.onTap(end + 1000);                                    // silenced
+  TEST_ASSERT_EQUAL((int)PomoState::Alarm, (int)p.state());
+  expectPolicy(quiet, pomoPolicy(p, end + 2000));
 }
 
 int main(int, char**) {
@@ -506,5 +523,6 @@ int main(int, char**) {
   RUN_TEST(test_leave_after_end_does_not_fire_alarm);
   RUN_TEST(test_save_dirty_every_minute);
   RUN_TEST(test_power_policy_per_state);
+  RUN_TEST(test_power_policy_alarm_ringing_then_not);
   return UNITY_END();
 }

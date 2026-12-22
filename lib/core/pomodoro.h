@@ -22,9 +22,6 @@ constexpr uint32_t kAlarmRepeatMs = 30000, kAlarmMaxMs = 300000;
 constexpr uint32_t kPomoMenuTimeoutMs = 10000, kPomoSaveIntervalMs = 60000;
 constexpr uint32_t kPomoRunningDimMs = 60000;
 
-// Spec §6: Running dims after 1 min; no deep sleep unless Waiting; the screen stays on in Alarm.
-PowerPolicy pomoPolicy(PomoState s);
-
 struct PomoSaved;  // pomo_persist.h
 
 struct PomoEffects {
@@ -99,5 +96,9 @@ class Pomodoro {
   uint8_t brightnessStep_ = kDefaultBrightnessStep;
   bool haptics_ = true;
 };
+
+// Spec §6: Running dims after 1 min; no deep sleep unless Waiting. The screen may not turn off while the
+// alarm is ringing (Alarm, not silenced, overtime < kAlarmMaxMs); after that it may on battery.
+PowerPolicy pomoPolicy(const Pomodoro& p, uint32_t nowMs);
 
 }  // namespace mtg
