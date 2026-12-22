@@ -15,14 +15,20 @@ bool PowerManager::onInput(uint32_t nowMs) {
   return consumed;
 }
 
-PowerState PowerManager::update(uint32_t nowMs, bool onUsb) {
+void PowerManager::wake(uint32_t nowMs) {
+  state_ = PowerState::Active;
+  woke_ = false;
+  lastInput_ = nowMs;
+}
+
+PowerState PowerManager::update(uint32_t nowMs, bool onUsb, const PowerPolicy& p) {
   uint32_t idle = (uint32_t)(nowMs - lastInput_);
-  if (state_ == PowerState::Active && idle >= kDimAfterMs) state_ = PowerState::Dimmed;
-  if ((state_ == PowerState::Active || state_ == PowerState::Dimmed) && !onUsb &&
-      idle >= kSleepAfterMs) {
+  if (state_ == PowerState::Active && idle >= p.dimAfterMs) state_ = PowerState::Dimmed;
+  if ((state_ == PowerState::Active || state_ == PowerState::Dimmed) &&
+      p.sleepOnBattery && !onUsb && idle >= kSleepAfterMs) {
     state_ = PowerState::Sleep;
     sleepStart_ = nowMs;
-  } else if (state_ == PowerState::Sleep && !onUsb &&
+  } else if (state_ == PowerState::Sleep && p.deepSleepAllowed && !onUsb &&
              (uint32_t)(nowMs - sleepStart_) >= kDeepAfterSleepMs) {
     state_ = PowerState::DeepSleep;
   }

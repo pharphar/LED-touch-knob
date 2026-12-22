@@ -1,5 +1,6 @@
 #include <unity.h>
 
+#include "geometry.h"
 #include "input.h"
 
 using namespace mtg;
@@ -137,6 +138,21 @@ void test_hold_ticks_zero_while_swallowing() {
   TEST_ASSERT_EQUAL_UINT8(0, d.holdTicks());
 }
 
+void test_center_radius_custom() {
+  // (180, 280) er 100 px fra centrum
+  TEST_ASSERT_FALSE(inCenterZone(180, 280));
+  TEST_ASSERT_TRUE(inCenterZone(180, 280, 110));
+
+  GestureDetector wide(110);
+  wide.update(true, 180, 280, 0);
+  expectType(GestureType::HoldTick, wide.update(true, 180, 280, kHoldTickMs));
+
+  GestureDetector std_;
+  std_.update(true, 180, 280, 0);
+  expectType(GestureType::None, std_.update(true, 180, 280, kHoldTickMs));
+  expectType(GestureType::LongPress, std_.update(true, 180, 280, kLongPressMs));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_tap);
@@ -153,5 +169,6 @@ int main() {
   RUN_TEST(test_hold_ticks_zero_outside_center);
   RUN_TEST(test_hold_ticks_zero_after_move_cancel);
   RUN_TEST(test_hold_ticks_zero_while_swallowing);
+  RUN_TEST(test_center_radius_custom);
   return UNITY_END();
 }

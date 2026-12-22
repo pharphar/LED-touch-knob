@@ -1,6 +1,8 @@
 #pragma once
 #include <cstdint>
 
+#include "geometry.h"
+
 namespace mtg {
 
 // Menuen: hold midten i 1 s med et tik hvert 250 ms (ændret fra 2 s efter test på boardet).
@@ -16,6 +18,7 @@ struct Gesture {
 
 class GestureDetector {
  public:
+  explicit GestureDetector(int16_t centerRadius = kCenterZoneR) : centerRadius_(centerRadius) {}
   Gesture update(bool pressed, int16_t x, int16_t y, uint32_t nowMs);
   void swallowUntilRelease();  // used when a press has woken the screen
   // Progress of the current centre press: HoldTicks fired so far (0..3), 4 once CenterHold fired.
@@ -26,6 +29,7 @@ class GestureDetector {
   bool active_ = false, swallowing_ = false, center_ = false, cancelled_ = false;
   bool longFired_ = false, centerHoldFired_ = false;
   uint8_t ticksFired_ = 0;
+  int16_t centerRadius_;
   int16_t startX_ = 0, startY_ = 0;
   uint32_t startMs_ = 0;
 };

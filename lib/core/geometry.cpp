@@ -9,10 +9,12 @@ int16_t seatAngleDeg(uint8_t seat, uint8_t players) {
   return static_cast<int16_t>(seat * 360 / players);
 }
 
-bool inCenterZone(int16_t x, int16_t y) {
+bool inCenterZone(int16_t x, int16_t y, int16_t radius) {
   int32_t dx = x - kCenterXY, dy = y - kCenterXY;
-  return dx * dx + dy * dy < static_cast<int32_t>(kCenterZoneR) * kCenterZoneR;
+  return dx * dx + dy * dy < static_cast<int32_t>(radius) * radius;
 }
+
+bool inCenterZone(int16_t x, int16_t y) { return inCenterZone(x, y, kCenterZoneR); }
 
 int8_t ringHitTest(int16_t x, int16_t y, uint8_t count, int16_t offsetDeg) {
   if (count == 0 || inCenterZone(x, y)) return kHitCenter;

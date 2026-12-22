@@ -9,11 +9,17 @@ constexpr uint8_t kDimmedPercent = 30;
 
 enum class PowerState : uint8_t { Active, Dimmed, Sleep, DeepSleep };
 
+// Hvad den aktive app tillader. Sleep kræver altid batteridrift.
+struct PowerPolicy { uint32_t dimAfterMs; bool sleepOnBattery; bool deepSleepAllowed; };
+constexpr PowerPolicy kDefaultPolicy{kDimAfterMs, true, true};  // MTG og startskærm
+
 class PowerManager {
  public:
   explicit PowerManager(uint32_t nowMs) : lastInput_(nowMs) {}
   bool onInput(uint32_t nowMs);  // true = input is consumed (woke the device, or within grace)
-  PowerState update(uint32_t nowMs, bool onUsb);
+  PowerState update(uint32_t nowMs, bool onUsb) { return update(nowMs, onUsb, kDefaultPolicy); }
+  PowerState update(uint32_t nowMs, bool onUsb, const PowerPolicy& p);
+  void wake(uint32_t nowMs);  // Active without wake grace: the next real input is not consumed
   PowerState state() const { return state_; }
   uint8_t backlightPercent(uint8_t userPercent) const;
 

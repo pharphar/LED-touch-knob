@@ -1,7 +1,5 @@
 #include "input.h"
 
-#include "geometry.h"
-
 namespace mtg {
 
 void GestureDetector::swallowUntilRelease() {
@@ -32,7 +30,7 @@ Gesture GestureDetector::update(bool pressed, int16_t x, int16_t y, uint32_t now
     startX_ = x;
     startY_ = y;
     startMs_ = nowMs;
-    center_ = inCenterZone(x, y);
+    center_ = inCenterZone(x, y, centerRadius_);
     cancelled_ = longFired_ = centerHoldFired_ = false;
     ticksFired_ = 0;
   }

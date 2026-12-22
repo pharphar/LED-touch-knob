@@ -1,4 +1,5 @@
 #include <unity.h>
+#include "platform.h"
 #include "power.h"
 
 using namespace mtg;
@@ -93,6 +94,49 @@ void test_battery_flags() {
   TEST_ASSERT_FALSE(b.showArc());
 }
 
+void test_policy_dim_after_custom() {
+  const PowerPolicy pol{5000, true, true};
+  PowerManager p(0);
+  TEST_ASSERT_EQUAL(PowerState::Active, p.update(4999, false, pol));
+  TEST_ASSERT_EQUAL(PowerState::Dimmed, p.update(5000, false, pol));
+}
+
+void test_policy_no_sleep() {
+  const PowerPolicy pol{kDimAfterMs, false, true};
+  PowerManager p(0);
+  TEST_ASSERT_EQUAL(PowerState::Dimmed, p.update(kSleepAfterMs, false, pol));
+  TEST_ASSERT_EQUAL(PowerState::Dimmed, p.update(kSleepAfterMs + kDeepAfterSleepMs, false, pol));
+}
+
+void test_policy_no_deep_sleep() {
+  const PowerPolicy pol{kDimAfterMs, true, false};
+  PowerManager p(0);
+  TEST_ASSERT_EQUAL(PowerState::Sleep, p.update(kSleepAfterMs, false, pol));
+  TEST_ASSERT_EQUAL(PowerState::Sleep, p.update(kSleepAfterMs + kDeepAfterSleepMs, false, pol));
+
+  // politikken skifter, mens enheden allerede sover
+  PowerManager q(0);
+  TEST_ASSERT_EQUAL(PowerState::Sleep, q.update(kSleepAfterMs, false));
+  TEST_ASSERT_EQUAL(PowerState::Sleep, q.update(kSleepAfterMs + kDeepAfterSleepMs, false, pol));
+}
+
+void test_wake_has_no_grace() {
+  PowerManager p(0);
+  uint32_t t = kSleepAfterMs;
+  p.update(t, false);
+  p.wake(t);
+  TEST_ASSERT_EQUAL(PowerState::Active, p.state());
+  TEST_ASSERT_FALSE(p.onInput(t + 1));
+  // wake nulstiller tiden uden input
+  p.wake(t + 1000);
+  TEST_ASSERT_EQUAL(PowerState::Active, p.update(t + 1000 + kDimAfterMs - 1, false));
+  TEST_ASSERT_EQUAL(PowerState::Dimmed, p.update(t + 1000 + kDimAfterMs, false));
+  // wake afbryder også en igangværende grace fra et tidligere input
+  TEST_ASSERT_TRUE(p.onInput(t + 1000 + kDimAfterMs));
+  p.wake(t + 1000 + kDimAfterMs + 1);
+  TEST_ASSERT_FALSE(p.onInput(t + 1000 + kDimAfterMs + 2));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_dim_after_3min);
@@ -105,5 +149,9 @@ int main() {
   RUN_TEST(test_battery_events_once_and_rearm);
   RUN_TEST(test_battery_unknown);
   RUN_TEST(test_battery_flags);
+  RUN_TEST(test_policy_dim_after_custom);
+  RUN_TEST(test_policy_no_sleep);
+  RUN_TEST(test_policy_no_deep_sleep);
+  RUN_TEST(test_wake_has_no_grace);
   return UNITY_END();
 }
