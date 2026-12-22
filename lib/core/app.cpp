@@ -24,6 +24,7 @@ void merge(Effects& into, const Effects& from) {
   into.redraw = into.redraw || from.redraw;
   into.saveDirty = into.saveDirty || from.saveDirty;
   into.saveNow = into.saveNow || from.saveNow;
+  into.goHome = into.goHome || from.goHome;
 }
 
 // Moves value by detents within [lo, hi] without wrap: Tick + redraw if it changed, Bump if blocked.
@@ -293,6 +294,11 @@ Effects App::menuTap(uint32_t nowMs) {
     case MenuItem::Haptics:
       settings_.haptics = !settings_.haptics;
       fx.saveNow = true;
+      break;
+    case MenuItem::Home:
+      merge(fx, flush(nowMs));  // nothing may be left unsaved when the app is left
+      leaveMenu(fx);
+      fx.goHome = true;
       break;
     case MenuItem::Close: leaveMenu(fx); break;
   }

@@ -10,6 +10,7 @@ constexpr const char* kSameAsLast = "Same as last";
 constexpr const char* kChange = "Change";
 constexpr const char* kBrightness = "Brightness";
 constexpr const char* kHaptics = "Haptics";
+constexpr const char* kHome = "Home";
 constexpr const char* kClose = "Close";
 constexpr const char* kCharge = "Charge";
 constexpr const char* kStandard = "Standard";

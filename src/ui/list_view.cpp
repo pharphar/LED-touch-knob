@@ -9,8 +9,9 @@
 namespace ui {
 namespace {
 
-constexpr int kMaxItems = 6;
+constexpr int kMaxItems = 7;
 constexpr int kItemH = 38;
+constexpr int kMenuItemH = 34;  // the menu's 7 items must fit between title and footer
 
 lv_obj_t* page;
 lv_obj_t* title;
@@ -35,14 +36,14 @@ void styleItem(lv_obj_t* l, bool selected, bool editing) {
 }
 
 // Viser count punkter centreret lodret; det valgte fremhæves.
-void showItems(const char* const* texts, int count, int selected, int editing = -1) {
-  const int top = -(count - 1) * kItemH / 2;
+void showItems(const char* const* texts, int count, int selected, int editing = -1, int itemH = kItemH) {
+  const int top = -(count - 1) * itemH / 2;
   for (int i = 0; i < kMaxItems; ++i) {
     setHidden(items[i], i >= count);
     if (i >= count) continue;
     lv_label_set_text(items[i], texts[i]);
     styleItem(items[i], i == selected, i == editing);
-    lv_obj_align(items[i], LV_ALIGN_CENTER, 0, top + i * kItemH);
+    lv_obj_align(items[i], LV_ALIGN_CENTER, 0, top + i * itemH);
   }
   setHidden(bigValue, true);
 }
@@ -102,7 +103,7 @@ void showList(bool show) { setHidden(page, !show); }
 
 void updateList(const mtg::App& app, const mtg::BatteryMonitor& bat) {
   static char sub[48];
-  static char line[6][32];
+  static char line[kMaxItems][32];
   const mtg::Screen s = app.screen();
 
   if (s == mtg::Screen::Boot) {
@@ -155,10 +156,11 @@ void updateList(const mtg::App& app, const mtg::BatteryMonitor& bat) {
   snprintf(line[2], sizeof line[2], "%s", str::kNewSetup);
   snprintf(line[3], sizeof line[3], "%s  %u/%u", str::kBrightness, st.brightnessStep + 1, mtg::kBrightnessSteps);
   snprintf(line[4], sizeof line[4], "%s  %s", str::kHaptics, st.haptics ? str::kOn : str::kOff);
-  snprintf(line[5], sizeof line[5], "%s", str::kClose);
-  const char* texts[] = {line[0], line[1], line[2], line[3], line[4], line[5]};
+  snprintf(line[5], sizeof line[5], "%s", str::kHome);
+  snprintf(line[6], sizeof line[6], "%s", str::kClose);
+  const char* texts[] = {line[0], line[1], line[2], line[3], line[4], line[5], line[6]};
   const int selected = static_cast<int>(app.menuItem());
-  showItems(texts, 6, selected, app.adjustingBrightness() ? selected : -1);
+  showItems(texts, 7, selected, app.adjustingBrightness() ? selected : -1, kMenuItemH);
   setTitle(str::kMenu, nullptr);
   lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 34);
   setHint(nullptr);

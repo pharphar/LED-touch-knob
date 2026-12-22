@@ -11,11 +11,12 @@ namespace mtg {
 
 enum class Screen : uint8_t { Boot, Setup, Table, Detail, Menu };
 enum class SetupStep : uint8_t { SameAsLast, Format, CustomLife, Players };
-enum class MenuItem : uint8_t { Undo, NewGame, NewSetup, Brightness, Haptics, Close };
+enum class MenuItem : uint8_t { Undo, NewGame, NewSetup, Brightness, Haptics, Home, Close };
 
 struct Effects {
   HapticEvent haptics[4] = {}; uint8_t hapticCount = 0;
   bool redraw = false, saveDirty = false, saveNow = false;
+  bool goHome = false;  // the host should leave the app for the home screen
   // Keeps haptics[] ordered by priority, highest first:
   // Lethal > Double > Warn > Confirm > Select > Bump > Tick. Duplicates are skipped; when all 4 slots
   // are full the lowest-priority event is dropped.
@@ -56,6 +57,7 @@ class App {
   bool adjustingBrightness() const { return adjustingBrightness_; }
   bool newGameUndoVisible(uint32_t nowMs) const;
   const Settings& settings() const { return settings_; }
+  void setSettings(const Settings& s) { settings_ = s; }  // shared settings, written by the host on enter
   SavedData toSaved() const;
   // for tests: start a game directly
   void startGameForTest(const GameConfig& c, uint32_t nowMs);

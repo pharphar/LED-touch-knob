@@ -174,6 +174,30 @@ void test_menu_close_returns_to_table() {
   TEST_ASSERT_FALSE(app->pending().hasTarget());
 }
 
+void test_menu_home_goes_home_and_commits_pending() {
+  tapSeat(0, 0);
+  app->onEncoder(-2, 10);
+  TEST_ASSERT_EQUAL_INT16(-2, app->pending().value());
+  Effects e = chooseMenu(MenuItem::Home, 20);
+  TEST_ASSERT_TRUE(e.goHome);
+  TEST_ASSERT_TRUE(e.saveNow);
+  TEST_ASSERT_TRUE(hasHaptic(e, HapticEvent::Select));
+  TEST_ASSERT_EQUAL_INT16(38, app->game().p[0].life);
+  TEST_ASSERT_EQUAL_INT16(0, app->pending().value());
+  TEST_ASSERT_EQUAL(Screen::Table, app->screen());
+  // Only Home asks the host to leave the app.
+  TEST_ASSERT_FALSE(chooseMenu(MenuItem::Close, 30).goHome);
+}
+
+void test_set_settings_applies() {
+  app->setSettings(Settings{4, false});
+  TEST_ASSERT_EQUAL_UINT8(4, app->settings().brightnessStep);
+  TEST_ASSERT_FALSE(app->settings().haptics);
+  chooseMenu(MenuItem::Haptics, 0);  // the menu works on the injected value
+  TEST_ASSERT_TRUE(app->settings().haptics);
+  TEST_ASSERT_EQUAL_UINT8(4, app->settings().brightnessStep);
+}
+
 void test_menu_encoder_clamps() {
   openMenu(0);
   Effects e = app->onEncoder(-1, 0);
@@ -483,6 +507,8 @@ int main() {
   RUN_TEST(test_hold_tick_in_table);
   RUN_TEST(test_menu_undo_returns_to_table);
   RUN_TEST(test_menu_close_returns_to_table);
+  RUN_TEST(test_menu_home_goes_home_and_commits_pending);
+  RUN_TEST(test_set_settings_applies);
   RUN_TEST(test_menu_encoder_clamps);
   RUN_TEST(test_menu_new_game_undo_window);
   RUN_TEST(test_new_game_undo_window_closes_on_commit);
