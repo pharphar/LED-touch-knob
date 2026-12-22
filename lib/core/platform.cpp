@@ -10,6 +10,15 @@ constexpr uint16_t kSysVersion = 1;
 
 SysSettings defaultSys() { return {kDefaultBrightnessStep, true, AppId::Mtg}; }
 
+SysSettings sysFromMtg(const Settings& mtg) {
+  const uint8_t step = mtg.brightnessStep < kBrightnessSteps ? mtg.brightnessStep : kBrightnessSteps - 1;
+  return {step, mtg.haptics, AppId::Mtg};
+}
+
+bool sameSys(const SysSettings& a, const SysSettings& b) {
+  return a.brightnessStep == b.brightnessStep && a.haptics == b.haptics && a.lastApp == b.lastApp;
+}
+
 size_t encodeSys(const SysSettings& s, uint8_t* buf, size_t cap) {
   if (cap < kSysEncodedSize) return 0;
   buf[0] = static_cast<uint8_t>(kSysVersion);

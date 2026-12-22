@@ -3,6 +3,7 @@
 
 #include "haptic_map.h"
 #include "persist.h"
+#include "power.h"
 
 namespace mtg {
 
@@ -19,6 +20,10 @@ constexpr uint8_t kPomoMinMinutes = 1, kPomoMaxMinutes = 90;
 constexpr uint8_t kPomoMinRounds = 2, kPomoMaxRounds = 6;
 constexpr uint32_t kAlarmRepeatMs = 30000, kAlarmMaxMs = 300000;
 constexpr uint32_t kPomoMenuTimeoutMs = 10000, kPomoSaveIntervalMs = 60000;
+constexpr uint32_t kPomoRunningDimMs = 60000;
+
+// Spec §6: Running dims after 1 min; no deep sleep unless Waiting; the screen stays on in Alarm.
+PowerPolicy pomoPolicy(PomoState s);
 
 struct PomoSaved;  // pomo_persist.h
 

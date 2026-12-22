@@ -457,6 +457,20 @@ void test_save_dirty_every_minute() {
   TEST_ASSERT_FALSE(p.onTimer(500 + 4 * kMin).saveDirty);
 }
 
+static void expectPolicy(const PowerPolicy& want, const PowerPolicy& got) {
+  TEST_ASSERT_EQUAL_UINT32(want.dimAfterMs, got.dimAfterMs);
+  TEST_ASSERT_EQUAL(want.sleepOnBattery, got.sleepOnBattery);
+  TEST_ASSERT_EQUAL(want.deepSleepAllowed, got.deepSleepAllowed);
+}
+
+// Spec §6 + ruling B: dim after 1 min while running, never deep sleep unless waiting, no screen-off in Alarm.
+void test_power_policy_per_state() {
+  expectPolicy(kDefaultPolicy, pomoPolicy(PomoState::Waiting));
+  expectPolicy(PowerPolicy{60000, true, false}, pomoPolicy(PomoState::Running));
+  expectPolicy(PowerPolicy{kDimAfterMs, true, false}, pomoPolicy(PomoState::Paused));
+  expectPolicy(PowerPolicy{kDimAfterMs, false, false}, pomoPolicy(PomoState::Alarm));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_defaults);
@@ -491,5 +505,6 @@ int main(int, char**) {
   RUN_TEST(test_leave_saves_only_when_something_changed);
   RUN_TEST(test_leave_after_end_does_not_fire_alarm);
   RUN_TEST(test_save_dirty_every_minute);
+  RUN_TEST(test_power_policy_per_state);
   return UNITY_END();
 }

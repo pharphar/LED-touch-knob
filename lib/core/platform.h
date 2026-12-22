@@ -2,7 +2,8 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "power.h"  // PowerPolicy og kDefaultPolicy
+#include "persist.h"  // Settings (MTG) og lysstyrketrin
+#include "power.h"    // PowerPolicy og kDefaultPolicy
 
 namespace mtg {
 
@@ -12,6 +13,9 @@ constexpr uint8_t kAppCount = 2;
 
 struct SysSettings { uint8_t brightnessStep; bool haptics; AppId lastApp; };
 SysSettings defaultSys();
+// Første opstart efter opdateringen (ingen sys-blob): MTG's gemte lysstyrke og haptik overtages.
+SysSettings sysFromMtg(const Settings& mtg);
+bool sameSys(const SysSettings& a, const SysSettings& b);
 
 // Layout: 2 version + 3 felter + 4 crc.
 constexpr size_t kSysEncodedSize = 9;

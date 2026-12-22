@@ -1,11 +1,16 @@
-// MTG-livstæller v1: hovedløkken (opgave 13). Al beslutningslogik ligger i lib/core;
-// her læses input, App får hændelserne, og Effects udføres på hardwaren.
+// Værten: startskærm, MTG og pomodoro (spec pomodoro §2, §3, §6). Hovedløkken er MTG v1's (opgave 13)
+// med det aktive modul i stedet for App. Al beslutningslogik ligger i lib/core og i modulerne
+// (src/apps); her læses input, strøm og batteri styres, og der gemmes pr. modul og for sys.
 #include <Arduino.h>
 #include <lvgl.h>
 
-#include "app.h"
+#include "apps/launcher_module.h"
+#include "apps/module.h"
+#include "apps/mtg_module.h"
+#include "apps/pomodoro/pomo_module.h"
 #include "input.h"
 #include "persist.h"
+#include "platform.h"
 #include "power.h"
 #include "hw/hw.h"
 #include "ui/ui.h"
@@ -15,13 +20,30 @@ namespace {
 constexpr uint32_t kBatteryPeriodMs = 10000;
 constexpr uint32_t kUsbPeriodMs = 1000;
 constexpr uint32_t kSlowFrameMs = 40;  // skrives på seriel, så tegnetiden kan måles på boardet
+constexpr const char* kSysNs = "sys";
+constexpr const char* kSysKey = "state";
 
-mtg::App* app = nullptr;
+enum Slot : uint8_t { kLauncher, kMtg, kPomo, kSlotCount };
+constexpr uint8_t kNoSwitch = 0xFF;
+
+apps::LauncherModule launcherModule;
+apps::MtgModule mtgModule;
+apps::PomoModule pomoModule;
+apps::Module* const modules[kSlotCount] = {&launcherModule, &mtgModule, &pomoModule};
+mtg::SaveThrottle throttles[kSlotCount];  // hvert moduls egen blob, højst hvert 5. sekund
+
+uint8_t active = kLauncher;
+uint8_t pendingSwitch = kNoSwitch;  // goHome/open udføres efter den hændelse, der bad om det
+
+mtg::SysSettings shared;  // sys: lysstyrke, haptik og den sidst brugte app
+mtg::SysSettings savedSys;
+mtg::SaveThrottle sysThrottle;
+
 mtg::PowerManager* power = nullptr;
 mtg::GestureDetector gestures;
 mtg::BatteryMonitor bat;
-mtg::SaveThrottle throttle;
 
+uint32_t loopNow = 0;  // tiden for den aktuelle runde; værtens kald fra modulerne bruger den
 bool wasPressed = false;
 int16_t lastX = 0, lastY = 0;
 bool onUsb = true;
@@ -29,39 +51,83 @@ uint32_t lastUsbCheck = 0;
 uint32_t lastBatteryCheck = 0;
 int lastBacklight = -1;
 
-// Udfører en Effects: kun den vigtigste haptiske hændelse (kontrakten i app.h), og gemning.
-void run(const mtg::Effects& fx, uint32_t now) {
-  if (fx.hapticCount > 0) hw::hapticsPlay(fx.haptics[0], app->settings().haptics);
-  if (fx.saveDirty) throttle.markDirty(now);
-  if (fx.saveNow) {
-    throttle.markDirty(now);
-    throttle.forceNow();
+uint8_t slotFor(mtg::AppId app) { return app == mtg::AppId::Pomodoro ? kPomo : kMtg; }
+
+struct HostImpl final : apps::Host {
+  void haptic(mtg::HapticEvent e) override { hw::hapticsPlay(e, shared.haptics); }
+  void alarm() override { hw::hapticsPlayAlarm(); }
+  void markDirty() override { throttles[active].markDirty(loopNow); }
+  void saveNow() override {
+    throttles[active].markDirty(loopNow);
+    throttles[active].forceNow();
+  }
+  // Pomodoro-alarmen: tænd skærmen til den valgte lysstyrke; næste rigtige input forbruges ikke.
+  void wake() override {
+    if (power->state() == mtg::PowerState::Sleep) hw::lightSleepExit();
+    power->wake(loopNow);
+  }
+  void goHome() override { pendingSwitch = kLauncher; }
+  void open(mtg::AppId app) override { pendingSwitch = slotFor(app); }
+  mtg::SysSettings& sys() override { return shared; }
+};
+HostImpl host;
+
+// sys-blobben; mangler den (første opstart efter opdateringen), overtages MTG's gemte indstillinger.
+void loadSys() {
+  uint8_t buf[mtg::kEncodedMax];
+  const size_t n = hw::blobLoad(kSysNs, kSysKey, buf, sizeof buf);
+  if (n > 0 && mtg::decodeSys(buf, n, shared)) {
+    savedSys = shared;
+    return;
+  }
+  mtg::SavedData mtgSaved;
+  shared = hw::storeLoad(mtgSaved) ? mtg::sysFromMtg(mtgSaved.settings) : mtg::defaultSys();
+  savedSys = shared;
+  sysThrottle.forceNow();  // skrives med det samme, så overtagelsen kun sker én gang
+}
+
+bool writeSys(uint32_t now) {
+  uint8_t buf[mtg::kSysEncodedSize];
+  const size_t n = mtg::encodeSys(shared, buf, sizeof buf);
+  if (n == 0 || !hw::blobSave(kSysNs, kSysKey, buf, n)) return false;
+  savedSys = shared;
+  sysThrottle.saved(now);
+  return true;
+}
+
+// sys gemmes kun ved ændring, højst hvert 5. sekund (eller med det samme, når en app åbnes).
+void saveSysIfDue(uint32_t now) {
+  if (!mtg::sameSys(shared, savedSys)) sysThrottle.markDirty(now);
+  if (sysThrottle.due(now)) writeSys(now);
+}
+
+// Et modul, der er forladt med en ventende gemning, gemmes stadig, når tidsgrænsen tillader det.
+void saveModulesIfDue(uint32_t now) {
+  for (uint8_t i = 0; i < kSlotCount; ++i) {
+    if (throttles[i].due(now) && modules[i]->save(now)) throttles[i].saved(now);
   }
 }
 
-void saveIfDue(uint32_t now) {
-  if (!throttle.due(now)) return;
-  if (hw::storeSave(app->toSaved())) throttle.saved(now);
+void switchTo(uint8_t slot, uint32_t now) {
+  if (slot == active) return;
+  modules[active]->leave(now);
+  saveModulesIfDue(now);  // leave beder om saveNow, når der er noget at gemme
+  active = slot;
+  gestures = mtg::GestureDetector(modules[active]->centerRadius());
+  modules[active]->enter(now);
+  if (slot != kLauncher) {
+    shared.lastApp = slot == kPomo ? mtg::AppId::Pomodoro : mtg::AppId::Mtg;
+    if (!mtg::sameSys(shared, savedSys)) sysThrottle.forceNow();
+  }
 }
 
 void updateBattery(uint32_t now) {
   const mtg::BatteryEvent e = bat.update(hw::batteryPercent(), hw::charging());
   if (e == mtg::BatteryEvent::Warn15) {
-    hw::hapticsPlay(mtg::HapticEvent::Warn, app->settings().haptics);
+    host.haptic(mtg::HapticEvent::Warn);
   } else if (e == mtg::BatteryEvent::Critical5) {
-    run(app->flush(now), now);
-    throttle.markDirty(now);
-    throttle.forceNow();
-  }
-}
-
-void handleGesture(const mtg::Gesture& g, uint32_t now) {
-  switch (g.type) {
-    case mtg::GestureType::Tap: run(app->onTap(g.x, g.y, now), now); break;
-    case mtg::GestureType::LongPress: run(app->onLongPress(g.x, g.y, now), now); break;
-    case mtg::GestureType::HoldTick: run(app->onHoldTick(now), now); break;
-    case mtg::GestureType::CenterHold: run(app->onCenterHold(now), now); break;
-    case mtg::GestureType::None: break;
+    modules[active]->flush(now);
+    host.saveNow();
   }
 }
 
@@ -75,26 +141,32 @@ void setup() {
   hw::hapticsBegin();
   hw::encoderBegin();
 
-  mtg::SavedData saved;
-  if (!hw::storeLoad(saved)) saved = mtg::defaultSaved();
   const uint32_t now = millis();
-  app = new mtg::App(saved, now);
+  loopNow = now;
+  loadSys();
   power = new mtg::PowerManager(now);
 
   onUsb = hw::usbPowered();
   bat.update(hw::batteryPercent(), hw::charging());
   lastUsbCheck = lastBatteryCheck = now;
 
-  ui::begin(lv_screen_active());
-  ui::show(true);
-  ui::render(*app, bat, now, 0);
+  // Skærmen gøres sort, før app-UI'erne bygges skjult; enheden starter altid på startskærmen
+  // med den sidst brugte app valgt (spec §2).
+  ui::styleScreen(lv_screen_active());
+  for (apps::Module* m : modules) m->begin(host, lv_screen_active());
+  active = kLauncher;
+  gestures = mtg::GestureDetector(modules[active]->centerRadius());
+  modules[active]->enter(now);
+  modules[active]->render(bat, now, 0);
   lv_timer_handler();  // tegn første billede, før lyset tændes
-  lastBacklight = mtg::brightnessPercent(app->settings().brightnessStep);
+  lastBacklight = mtg::brightnessPercent(shared.brightnessStep);
   hw::backlightSet(static_cast<uint8_t>(lastBacklight));
 }
 
 void loop() {
   const uint32_t now = millis();
+  loopNow = now;
+  apps::Module& app = *modules[active];
 
   // 1. Input.
   int16_t x = lastX, y = lastY;
@@ -105,7 +177,7 @@ void loop() {
   }
   int16_t detents = hw::encoderTakeDetents();
 
-  // 2. Input, der vækker skærmen, ændrer ingenting (spec §9).
+  // 2. Input, der vækker skærmen, ændrer ingenting (spec §9; gælder alle apps og startskærmen).
   const mtg::PowerState before = power->state();
   const bool newTouch = pressed && !wasPressed;
   if (newTouch || detents != 0) {
@@ -117,26 +189,35 @@ void loop() {
   }
   wasPressed = pressed;
 
-  // 3. Hændelser til App.
-  handleGesture(gestures.update(pressed, lastX, lastY, now), now);
-  if (detents != 0) run(app->onEncoder(detents, now), now);
+  // 3. Hændelser til det aktive modul.
+  app.onGesture(gestures.update(pressed, lastX, lastY, now), now);
+  if (detents != 0) app.onEncoder(detents, now);
 
-  // 4. Timere: læg ventende ændring sammen efter 2 s, timeouts.
-  run(app->onTimer(now), now);
+  // 4. Timere. Kun det aktive modul (pomodoro sættes på pause, når den forlades).
+  app.onTimer(now);
 
-  // 6. Strøm og dvale.
+  // 5. Skift app (Home, eller tryk på startskærmen).
+  if (pendingSwitch != kNoSwitch) {
+    const uint8_t slot = pendingSwitch;
+    pendingSwitch = kNoSwitch;
+    switchTo(slot, now);
+  }
+  apps::Module& current = *modules[active];
+
+  // 6. Strøm og dvale efter det aktive moduls regler.
   if (static_cast<uint32_t>(now - lastUsbCheck) >= kUsbPeriodMs) {
     lastUsbCheck = now;
     onUsb = hw::usbPowered();
   }
   const mtg::PowerState prev = power->state();
-  const mtg::PowerState state = power->update(now, onUsb);
+  const mtg::PowerState state = power->update(now, onUsb, current.policy());
   if (state != prev) {
-    if (prev == mtg::PowerState::Active) run(app->flush(now), now);
+    if (prev == mtg::PowerState::Active) current.flush(now);
     if (state == mtg::PowerState::Sleep) hw::lightSleepEnter();
     if (state == mtg::PowerState::DeepSleep) {
-      run(app->flush(now), now);
-      hw::storeSave(app->toSaved());
+      current.flush(now);
+      for (apps::Module* m : modules) m->save(now);
+      if (!mtg::sameSys(shared, savedSys)) writeSys(now);
       hw::deepSleepEnter();
     }
   }
@@ -147,18 +228,19 @@ void loop() {
     updateBattery(now);
   }
 
-  // 8. Gemning, højst hvert 5. sekund.
-  saveIfDue(now);
+  // 8. Gemning, højst hvert 5. sekund pr. blob.
+  saveModulesIfDue(now);
+  saveSysIfDue(now);
 
   // 9. Lys og skærm.
-  const int bl = power->backlightPercent(mtg::brightnessPercent(app->settings().brightnessStep));
+  const int bl = power->backlightPercent(mtg::brightnessPercent(shared.brightnessStep));
   if (bl != lastBacklight) {
     lastBacklight = bl;
     hw::backlightSet(static_cast<uint8_t>(bl));
   }
   if (state != mtg::PowerState::Sleep) {
     const uint32_t t0 = millis();
-    ui::render(*app, bat, now, gestures.holdTicks());
+    current.render(bat, now, gestures.holdTicks());
     lv_timer_handler();
     const uint32_t dt = millis() - t0;
     if (dt >= kSlowFrameMs) Serial.printf("[ui] langsom frame: %lu ms\n", static_cast<unsigned long>(dt));
