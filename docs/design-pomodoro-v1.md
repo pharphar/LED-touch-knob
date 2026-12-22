@@ -41,7 +41,7 @@ Bygger videre på `docs/design-v1.md` (MTG v1), som stadig gælder for MTG-appen
 | Handling | Venter eller stoppet | Kører | Pause |
 |---|---|---|---|
 | Tryk et vilkårligt sted | Starter perioden | Pause | Fortsætter |
-| Drej | Ændrer den næste periodes længde med 1 min pr. hak, kun denne gang | Ingenting, heller ingen vibration | Ingenting |
+| Drej | Ændrer den næste periodes længde med 1 min pr. hak, kun denne gang (kun i "venter"; i en stoppet alarm gør drej ingenting) | Ingenting, heller ingen vibration | Ingenting |
 | Hold fingeren på tallet i 1 s | Menuen | Menuen (timeren kører videre) | Menuen |
 
 - Der er ingen særlig midterzone. Tallet fylder midten, og hold på tallet (inden for ca. 110 px fra centrum) åbner menuen med den samme ring og de samme tik som i MTG.
@@ -69,7 +69,7 @@ Bygger videre på `docs/design-v1.md` (MTG v1), som stadig gælder for MTG-appen
 - **Kører:** skærmen dæmpes efter 1 min uden input (30 %, eller den valgte lysstyrke, hvis den er lavere). Tal og ring kan stadig aflæses.
 - **På USB** slukker skærmen aldrig, mens timeren kører eller står på pause. Sættes USB i, mens skærmen er slukket, tænder den igen (dæmpet).
 - **På batteri** slukker skærmen efter 15 min uden input. Timeren tæller videre, og alarmen tænder skærmen.
-- **Ingen dyb dvale**, mens timeren kører, står på pause eller har en aktiv alarm. Dyb dvale er kun tilladt i "venter" efter 60 min uden input, som i MTG.
+- **Ingen dyb dvale**, mens timeren kører, står på pause eller har en alarm, der ringer. Dyb dvale er kun tilladt i "venter" (og efter alarmen, se næste punkt) efter 60 min uden input, som i MTG.
 - **Når alarmen er holdt op med at ringe** (stoppet, eller efter 5 min), gælder det samme som i "venter": skærmen slukker efter 15 min på batteri, og dyb dvale følger efter 60 min.
 - **Venter og pause:** dæmpning efter 3 min, som i MTG.
 - **Det første input vækker kun.** Et tryk på en dæmpet skærm sætter ikke timeren på pause.
