@@ -261,9 +261,13 @@ PomoEffects Pomodoro::onTimer(uint32_t nowMs) {
 PomoEffects Pomodoro::leave(uint32_t nowMs) {
   PomoEffects fx;
   expire(nowMs, fx);
-  if (state_ == PomoState::Running) pause(nowMs);
+  if (state_ == PomoState::Running) {
+    pause(nowMs);
+    fx.saveNow = true;
+  }
   closeMenu(fx);
-  fx.saveNow = true;
+  fx.wake = false;
+  fx.alarm = false;
   return fx;
 }
 

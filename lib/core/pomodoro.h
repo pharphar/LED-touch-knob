@@ -38,7 +38,9 @@ class Pomodoro {
   PomoEffects onCenterHold(uint32_t nowMs);  // opens the menu
   PomoEffects onHoldTick(uint32_t nowMs);
   PomoEffects onTimer(uint32_t nowMs);  // period end, alarm repeat, menu timeout, save every minute
-  PomoEffects leave(uint32_t nowMs);    // Running -> Paused, saveNow
+  // Leaving the app: Running -> Paused and closes the menu; saveNow only if something changed. A period
+  // that has already run out still ends in Alarm, but without wake/alarm on the way out.
+  PomoEffects leave(uint32_t nowMs);
   // view model
   PomoScreen screen() const { return screen_; }
   PomoState state() const { return state_; }

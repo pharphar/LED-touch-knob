@@ -426,6 +426,26 @@ void test_leave_pauses_running() {
   TEST_ASSERT_TRUE(w.state() == PomoState::Waiting);
 }
 
+void test_leave_saves_only_when_something_changed() {
+  Pomodoro w = make();
+  TEST_ASSERT_FALSE(w.leave(0).saveNow);
+  w.onTap(0);
+  w.onTap(10);  // paused
+  TEST_ASSERT_FALSE(w.leave(20).saveNow);
+  choose(w, PomoItem::Focus, 30);  // a value still being edited
+  TEST_ASSERT_TRUE(w.leave(40).saveNow);
+}
+
+void test_leave_after_end_does_not_fire_alarm() {
+  Pomodoro p = make();
+  p.onTap(0);
+  const PomoEffects fx = p.leave(25 * kMin + 1);
+  TEST_ASSERT_TRUE(p.state() == PomoState::Alarm);
+  TEST_ASSERT_TRUE(fx.saveNow);
+  TEST_ASSERT_FALSE(fx.wake);
+  TEST_ASSERT_FALSE(fx.alarm);
+}
+
 void test_save_dirty_every_minute() {
   Pomodoro p = make();
   p.onTap(500);
@@ -468,6 +488,8 @@ int main(int, char**) {
   RUN_TEST(test_menu_timeout);
   RUN_TEST(test_menu_home_sets_go_home);
   RUN_TEST(test_leave_pauses_running);
+  RUN_TEST(test_leave_saves_only_when_something_changed);
+  RUN_TEST(test_leave_after_end_does_not_fire_alarm);
   RUN_TEST(test_save_dirty_every_minute);
   return UNITY_END();
 }
