@@ -29,12 +29,6 @@ const char* formatName(mtg::Format f) {
   }
 }
 
-void styleItem(lv_obj_t* l, bool selected, bool editing) {
-  lv_obj_set_style_text_color(l, selected ? lv_color_white() : lv_color_hex(kTextDimHex), 0);
-  lv_obj_set_style_bg_opa(l, selected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_width(l, editing ? 2 : 0, 0);
-}
-
 // Viser count punkter centreret lodret; det valgte fremhæves.
 void showItems(const char* const* texts, int count, int selected, int editing = -1, int itemH = kItemH) {
   const int top = -(count - 1) * itemH / 2;
@@ -42,7 +36,7 @@ void showItems(const char* const* texts, int count, int selected, int editing = 
     setHidden(items[i], i >= count);
     if (i >= count) continue;
     lv_label_set_text(items[i], texts[i]);
-    styleItem(items[i], i == selected, i == editing);
+    styleListItem(items[i], i == selected, i == editing);
     lv_obj_align(items[i], LV_ALIGN_CENTER, 0, top + i * itemH);
   }
   setHidden(bigValue, true);
@@ -77,6 +71,22 @@ void setFooter(const char* f) {
 
 }  // namespace
 
+lv_obj_t* makeListItem(lv_obj_t* parent) {
+  lv_obj_t* it = makeLabel(parent, &lv_font_montserrat_24, lv_color_hex(kTextDimHex));
+  lv_obj_set_style_bg_color(it, lv_color_hex(kHighlightHex), 0);
+  lv_obj_set_style_radius(it, 10, 0);
+  lv_obj_set_style_pad_hor(it, 14, 0);
+  lv_obj_set_style_pad_ver(it, 3, 0);
+  lv_obj_set_style_border_color(it, seatColor(0), 0);
+  return it;
+}
+
+void styleListItem(lv_obj_t* l, bool selected, bool editing) {
+  lv_obj_set_style_text_color(l, selected ? lv_color_white() : lv_color_hex(kTextDimHex), 0);
+  lv_obj_set_style_bg_opa(l, selected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(l, editing ? 2 : 0, 0);
+}
+
 void buildList(lv_obj_t* scr) {
   page = lv_obj_create(scr);
   lv_obj_remove_style_all(page);
@@ -87,12 +97,7 @@ void buildList(lv_obj_t* scr) {
   title = makeLabel(page, &lv_font_montserrat_20, lv_color_hex(kTextDimHex));
   subtitle = makeLabel(page, &lv_font_montserrat_14, lv_color_hex(kTextDimHex));
   for (lv_obj_t*& it : items) {
-    it = makeLabel(page, &lv_font_montserrat_24, lv_color_hex(kTextDimHex));
-    lv_obj_set_style_bg_color(it, lv_color_hex(kHighlightHex), 0);
-    lv_obj_set_style_radius(it, 10, 0);
-    lv_obj_set_style_pad_hor(it, 14, 0);
-    lv_obj_set_style_pad_ver(it, 3, 0);
-    lv_obj_set_style_border_color(it, seatColor(0), 0);
+    it = makeListItem(page);
   }
   bigValue = makeLabel(page, &num_110, lv_color_white());
   hint = makeLabel(page, &lv_font_montserrat_14, lv_color_hex(kTextDimHex));

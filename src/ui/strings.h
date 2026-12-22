@@ -29,4 +29,7 @@ constexpr const char* kLifeSuffix = "life";
 constexpr const char* kBattery = "Battery";
 constexpr const char* kTurnTapHint = "Turn to change, tap to confirm";
 constexpr const char* kSavedGame = "Saved game";
+// App names on the launcher.
+constexpr const char* kAppMtg = "Life";
+constexpr const char* kAppPomodoro = "Pomodoro";
 }  // namespace ui::str

@@ -9,6 +9,9 @@
 
 namespace ui {
 
+// Gør den aktive skærm sort og ikke-scrollbar. Kaldes én gang, før app-UI'erne bygges.
+void styleScreen(lv_obj_t* scr);
+
 // Bygger MTG-UI'et i en rodcontainer i fuld skærmstørrelse under parent.
 void begin(lv_obj_t* parent);
 // Viser eller skjuler hele MTG-UI'et.

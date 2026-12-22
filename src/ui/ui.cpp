@@ -133,6 +133,13 @@ ViewKey makeKey(const mtg::App& app, const mtg::BatteryMonitor& bat, uint32_t no
 
 }  // namespace
 
+void styleScreen(lv_obj_t* scr) {
+  lv_obj_remove_style_all(scr);
+  lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+}
+
 void begin(lv_obj_t* parent) {
   root = lv_obj_create(parent);
   lv_obj_remove_style_all(root);

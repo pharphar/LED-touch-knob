@@ -6,7 +6,12 @@
 #include <string>
 
 #include "app.h"
+#include "apps/launcher_ui.h"
+#include "apps/pomodoro/pomo_ui.h"
 #include "geometry.h"
+#include "launcher.h"
+#include "pomo_persist.h"
+#include "pomodoro.h"
 #include "power.h"
 #include "ui/ui.h"
 
@@ -87,6 +92,67 @@ void detailAdjust(mtg::App& app, uint8_t s, uint8_t idx, int16_t d) {
 
 void backToTable(mtg::App& app) { app.onTap(180, 180, fakeNow); }
 
+void shotLauncher(const mtg::Launcher& l, const char* name) {
+  launcher_ui::render(l);
+  lv_refr_now(nullptr);
+  save(name);
+}
+
+void shotPomo(const mtg::Pomodoro& p, const char* name, uint8_t hold = 0) {
+  pomo_ui::render(p, fakeNow, hold);
+  lv_refr_now(nullptr);
+  save(name);
+}
+
+mtg::Pomodoro restored(mtg::Phase phase, mtg::PomoState state, uint32_t remainingMs, uint8_t roundDone) {
+  mtg::PomoSaved s{mtg::defaultPomoConfig(), phase, state, remainingMs, roundDone, 6};
+  return mtg::Pomodoro::fromSaved(s, fakeNow);
+}
+
+// Startskærm og pomodoro (spec pomodoro §2, §5, §7).
+void pomodoroScenes() {
+  ui::show(false);
+  launcher_ui::show(true);
+  mtg::Launcher launcher(mtg::AppId::Mtg);
+  shotLauncher(launcher, "20_launcher_life");
+  launcher.onEncoder(1);
+  shotLauncher(launcher, "21_launcher_pomodoro");
+  launcher_ui::show(false);
+
+  pomo_ui::show(true);
+  mtg::Pomodoro waiting(mtg::defaultPomoConfig(), fakeNow);
+  shotPomo(waiting, "22_pomo_waiting");
+
+  mtg::Pomodoro p = restored(mtg::Phase::Focus, mtg::PomoState::Waiting, 0, 2);
+  p.onTap(fakeNow);
+  fakeNow += 6 * 60000 + 17000;
+  shotPomo(p, "23_pomo_running");
+  shotPomo(p, "24_pomo_running_hold", 2);
+
+  mtg::Pomodoro paused = restored(mtg::Phase::Break, mtg::PomoState::Paused, 3 * 60000 + 12000, 1);
+  shotPomo(paused, "25_pomo_paused_break");
+
+  // The last focus period of the round ends: next is the long break, all dots filled.
+  mtg::Pomodoro alarm = restored(mtg::Phase::Focus, mtg::PomoState::Paused, 5000, 3);
+  alarm.onTap(fakeNow);
+  fakeNow += 5000;
+  alarm.onTimer(fakeNow);
+  fakeNow += 2 * 60000 + 15000;
+  alarm.onTimer(fakeNow);
+  shotPomo(alarm, "26_pomo_alarm_overtime");
+
+  p.onCenterHold(fakeNow);
+  p.onEncoder(5, fakeNow);
+  shotPomo(p, "27_pomo_menu");
+  p.onEncoder(-3, fakeNow);
+  p.onTap(fakeNow);
+  p.onEncoder(5, fakeNow);
+  shotPomo(p, "28_pomo_menu_edit_focus");
+  p.onTap(fakeNow);
+  p.onEncoder(20, fakeNow);
+  shotPomo(p, "29_pomo_menu_end");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -98,8 +164,11 @@ int main(int argc, char** argv) {
   static uint8_t buf[W * H * 2];
   lv_display_set_buffers(disp, buf, nullptr, sizeof buf, LV_DISPLAY_RENDER_MODE_FULL);
   lv_display_set_flush_cb(disp, flush);
+  ui::styleScreen(lv_screen_active());
   ui::begin(lv_screen_active());
   ui::show(true);
+  launcher_ui::begin(lv_screen_active());
+  pomo_ui::begin(lv_screen_active());
 
   mtg::BatteryMonitor bat;
   mtg::BatteryMonitor usb;
@@ -170,5 +239,7 @@ int main(int argc, char** argv) {
   boot.onEncoder(1, fakeNow);
   boot.onTap(180, 180, fakeNow);
   shot(boot, usb, "13_newgame_undo");
+
+  pomodoroScenes();
   return 0;
 }

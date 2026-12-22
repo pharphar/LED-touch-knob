@@ -1,4 +1,4 @@
-// Fælles hjælpere for visningerne. Kun til brug i src/ui.
+// Fælles hjælpere for visningerne i src/ui og apps-UI'erne i src/apps.
 #pragma once
 #include <lvgl.h>
 #include <stdint.h>
@@ -25,6 +25,10 @@ lv_obj_t* makeLabel(lv_obj_t* parent, const lv_font_t* font, lv_color_t color);
 
 // Tal med typografisk minus (U+2212). withPlus: "+3" for positive.
 void formatNumber(char* buf, size_t n, int v, bool withPlus);
+
+// Listepunkt som i menuerne: tekst i Montserrat 24, valgt = hvid på grå, redigeres = orange kant.
+lv_obj_t* makeListItem(lv_obj_t* parent);
+void styleListItem(lv_obj_t* item, bool selected, bool editing);
 
 inline void setHidden(lv_obj_t* o, bool hidden) {
   if (hidden) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
