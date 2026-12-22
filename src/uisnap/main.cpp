@@ -98,7 +98,8 @@ int main(int argc, char** argv) {
   static uint8_t buf[W * H * 2];
   lv_display_set_buffers(disp, buf, nullptr, sizeof buf, LV_DISPLAY_RENDER_MODE_FULL);
   lv_display_set_flush_cb(disp, flush);
-  ui::begin();
+  ui::begin(lv_screen_active());
+  ui::show(true);
 
   mtg::BatteryMonitor bat;
   mtg::BatteryMonitor usb;

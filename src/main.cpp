@@ -85,7 +85,8 @@ void setup() {
   bat.update(hw::batteryPercent(), hw::charging());
   lastUsbCheck = lastBatteryCheck = now;
 
-  ui::begin();
+  ui::begin(lv_screen_active());
+  ui::show(true);
   ui::render(*app, bat, now, 0);
   lv_timer_handler();  // tegn første billede, før lyset tændes
   lastBacklight = mtg::brightnessPercent(app->settings().brightnessStep);

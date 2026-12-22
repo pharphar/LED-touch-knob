@@ -99,6 +99,7 @@ struct ViewKey {
   uint8_t holdTicks;
 };
 
+lv_obj_t* root;
 ViewKey lastKey;
 bool haveKey = false;
 mtg::Screen shown = mtg::Screen::Boot;
@@ -132,21 +133,26 @@ ViewKey makeKey(const mtg::App& app, const mtg::BatteryMonitor& bat, uint32_t no
 
 }  // namespace
 
-void begin() {
-  lv_obj_t* scr = lv_screen_active();
-  lv_obj_remove_style_all(scr);
-  lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
-  lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
-  lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-  buildTable(scr);
-  buildDetail(scr);
-  buildList(scr);
+void begin(lv_obj_t* parent) {
+  root = lv_obj_create(parent);
+  lv_obj_remove_style_all(root);
+  lv_obj_remove_flag(root, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_size(root, 2 * kRingOuter, 2 * kRingOuter);
+  lv_obj_center(root);
+  lv_obj_set_style_bg_color(root, lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
+  buildTable(root);
+  buildDetail(root);
+  buildList(root);
   showTable(false);
   showDetail(false);
   showList(false);
   haveKey = false;
   anyShown = false;
 }
+
+void show(bool visible) { setHidden(root, !visible); }
 
 void render(const mtg::App& app, const mtg::BatteryMonitor& bat, uint32_t nowMs, uint8_t holdTicks) {
   const ViewKey k = makeKey(app, bat, nowMs, holdTicks);

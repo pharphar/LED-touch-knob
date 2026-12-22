@@ -8,6 +8,8 @@ LV_FONT_DECLARE(num_90)
 LV_FONT_DECLARE(num_72)
 LV_FONT_DECLARE(num_48)
 LV_IMAGE_DECLARE(img_poison);
+LV_IMAGE_DECLARE(icon_mtg);       // app-ikoner, 96x96 A8 (spec pomodoro §2)
+LV_IMAGE_DECLARE(icon_pomodoro);
 
 namespace ui {
 
