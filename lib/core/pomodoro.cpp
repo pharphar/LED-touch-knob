@@ -121,15 +121,17 @@ bool Pomodoro::expire(uint32_t nowMs, PomoEffects& fx) {
   return true;
 }
 
-bool Pomodoro::silence() {
+// The press that silenced the alarm ends there: its release is no tap, and holding on opens no menu.
+bool Pomodoro::silence(PomoEffects& fx) {
   if (state_ != PomoState::Alarm || silenced_) return false;
   silenced_ = true;
+  fx.endPress = true;
   return true;
 }
 
 // A value still being edited is saved.
 void Pomodoro::closeMenu(PomoEffects& fx) {
-  if (editing_) fx.saveNow = true;
+  if (editing_ && editSavesPomo()) fx.saveNow = true;
   editing_ = false;
   screen_ = PomoScreen::Timer;
 }
@@ -138,7 +140,7 @@ void Pomodoro::menuTap(PomoEffects& fx) {
   haptic(fx, HapticEvent::Select);
   if (editing_) {
     editing_ = false;
-    fx.saveNow = true;
+    fx.saveNow = editSavesPomo();
     return;
   }
   switch (menuItem_) {
@@ -151,10 +153,7 @@ void Pomodoro::menuTap(PomoEffects& fx) {
       config_.alarm = !config_.alarm;
       fx.saveNow = true;
       return;
-    case PomoItem::Haptics:
-      haptics_ = !haptics_;
-      fx.saveNow = true;
-      return;
+    case PomoItem::Haptics: haptics_ = !haptics_; return;  // the host saves sys
     case PomoItem::ResetCount:
       completed_ = 0;
       fx.saveNow = true;
@@ -177,7 +176,7 @@ void Pomodoro::menuTap(PomoEffects& fx) {
 PomoEffects Pomodoro::onTap(uint32_t nowMs) {
   PomoEffects fx;
   // A period that ran out before onTimer saw it: the tap must not pause it, and the alarm is not yet seen.
-  if (expire(nowMs, fx) || silence()) return fx;
+  if (expire(nowMs, fx) || silence(fx)) return fx;
   if (screen_ == PomoScreen::Menu) {
     menuLastInputMs_ = nowMs;
     menuTap(fx);
@@ -196,9 +195,10 @@ PomoEffects Pomodoro::onTap(uint32_t nowMs) {
 
 PomoEffects Pomodoro::onEncoder(int16_t d, uint32_t nowMs) {
   PomoEffects fx;
-  if (d == 0 || expire(nowMs, fx) || silence()) return fx;
+  if (d == 0 || expire(nowMs, fx) || silence(fx)) return fx;
   if (screen_ == PomoScreen::Timer) {
-    if (state_ != PomoState::Waiting) return fx;
+    // Waiting, or Alarm once silenced: sets the one-off length of the next period.
+    if (state_ != PomoState::Waiting && state_ != PomoState::Alarm) return fx;
     const uint8_t current = static_cast<uint8_t>(periodMs() / kMsPerMin);
     uint8_t next = current;
     stepValue(next, d, kPomoMinMinutes, kPomoMaxMinutes, fx);
@@ -224,7 +224,7 @@ PomoEffects Pomodoro::onEncoder(int16_t d, uint32_t nowMs) {
 
 PomoEffects Pomodoro::onCenterHold(uint32_t nowMs) {
   PomoEffects fx;
-  if (expire(nowMs, fx) || silence() || screen_ == PomoScreen::Menu) return fx;
+  if (expire(nowMs, fx) || silence(fx) || screen_ == PomoScreen::Menu) return fx;
   screen_ = PomoScreen::Menu;
   menuItem_ = PomoItem::Skip;
   editing_ = false;
@@ -235,8 +235,14 @@ PomoEffects Pomodoro::onCenterHold(uint32_t nowMs) {
 
 PomoEffects Pomodoro::onHoldTick(uint32_t nowMs) {
   PomoEffects fx;
-  if (expire(nowMs, fx) || silence() || screen_ == PomoScreen::Menu) return fx;
+  if (expire(nowMs, fx) || silence(fx) || screen_ == PomoScreen::Menu) return fx;
   haptic(fx, HapticEvent::Tick);
+  return fx;
+}
+
+PomoEffects Pomodoro::onLongPress(uint32_t nowMs) {
+  PomoEffects fx;
+  if (!expire(nowMs, fx)) silence(fx);
   return fx;
 }
 
@@ -248,6 +254,7 @@ PomoEffects Pomodoro::onTimer(uint32_t nowMs) {
     const uint32_t slot = over / kAlarmRepeatMs;
     if (over < kAlarmMaxMs && slot > alarmSlot_) {
       alarmSlot_ = slot;
+      fx.wake = true;  // the screen stays on while the alarm rings, also with the vibration off
       fx.alarm = config_.alarm;
     }
   }
@@ -307,7 +314,7 @@ PowerPolicy pomoPolicy(const Pomodoro& p, uint32_t nowMs) {
     case PomoState::Paused: return PowerPolicy{kDimAfterMs, true, false};
     case PomoState::Alarm: {
       const bool ringing = !p.alarmSilenced() && p.overtimeMs(nowMs) < kAlarmMaxMs;
-      return PowerPolicy{kDimAfterMs, !ringing, false};
+      return ringing ? PowerPolicy{kDimAfterMs, false, false} : kDefaultPolicy;
     }
   }
   return kDefaultPolicy;

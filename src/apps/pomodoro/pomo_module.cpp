@@ -46,6 +46,7 @@ void PomoModule::shareSettings() {
 void PomoModule::run(const mtg::PomoEffects& fx) {
   shareSettings();
   if (fx.wake) host_->wake();
+  if (fx.endPress) host_->endPress();
   if (fx.alarm) {
     host_->alarm();
   } else if (fx.hasHaptic) {
@@ -56,13 +57,13 @@ void PomoModule::run(const mtg::PomoEffects& fx) {
   if (fx.goHome) host_->goHome();
 }
 
-// Langt tryk uden for tallet gør ingenting (spec §5).
+// Langt tryk uden for tallet stopper kun en alarm, der ringer (spec §5, §7).
 void PomoModule::onGesture(const mtg::Gesture& g, uint32_t nowMs) {
   switch (g.type) {
     case mtg::GestureType::Tap: run(pomo_.onTap(nowMs)); break;
     case mtg::GestureType::HoldTick: run(pomo_.onHoldTick(nowMs)); break;
     case mtg::GestureType::CenterHold: run(pomo_.onCenterHold(nowMs)); break;
-    case mtg::GestureType::LongPress:
+    case mtg::GestureType::LongPress: run(pomo_.onLongPress(nowMs)); break;
     case mtg::GestureType::None: break;
   }
 }

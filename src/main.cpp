@@ -66,6 +66,10 @@ struct HostImpl final : apps::Host {
     if (power->state() == mtg::PowerState::Sleep) hw::lightSleepExit();
     power->wake(loopNow);
   }
+  // Trykket, der stoppede alarmen, slutter der: slip giver intet tryk, og at holde videre åbner ikke menuen.
+  void endPress() override {
+    if (wasPressed) gestures.swallowUntilRelease();
+  }
   void goHome() override { pendingSwitch = kLauncher; }
   void open(mtg::AppId app) override { pendingSwitch = slotFor(app); }
   mtg::SysSettings& sys() override { return shared; }
@@ -128,6 +132,7 @@ void updateBattery(uint32_t now) {
   } else if (e == mtg::BatteryEvent::Critical5) {
     modules[active]->flush(now);
     host.saveNow();
+    if (!mtg::sameSys(shared, savedSys)) writeSys(now);
   }
 }
 
@@ -215,6 +220,8 @@ void loop() {
   if (state != prev) {
     if (prev == mtg::PowerState::Active) current.flush(now);
     if (state == mtg::PowerState::Sleep) hw::lightSleepEnter();
+    // USB sat i, mens skærmen var slukket: skærmen tændes igen (lyset sættes i trin 9).
+    if (prev == mtg::PowerState::Sleep && state != mtg::PowerState::DeepSleep) hw::lightSleepExit();
     if (state == mtg::PowerState::DeepSleep) {
       current.flush(now);
       for (apps::Module* m : modules) m->save(now);

@@ -17,6 +17,7 @@ struct Host {
   virtual void markDirty() = 0;                 // det aktive moduls blob, højst hvert 5. s
   virtual void saveNow() = 0;                   // det aktive moduls blob, uden om tidsgrænsen
   virtual void wake() = 0;                      // tænd skærmen som input, men uden at forbruge input
+  virtual void endPress() = 0;                  // resten af det igangværende tryk ignoreres
   virtual void goHome() = 0;                    // udføres efter den aktuelle hændelse
   virtual void open(mtg::AppId app) = 0;        // udføres efter den aktuelle hændelse
   virtual mtg::SysSettings& sys() = 0;          // lysstyrke og haptik; værten gemmer ved ændring

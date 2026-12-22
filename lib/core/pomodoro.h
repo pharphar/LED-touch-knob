@@ -27,9 +27,10 @@ struct PomoSaved;  // pomo_persist.h
 struct PomoEffects {
   HapticEvent haptic = HapticEvent::Tick; bool hasHaptic = false;
   bool alarm = false;  // play the alarm pattern now (only if config.alarm)
-  bool wake = false;   // turn the screen on (the alarm starts)
+  bool wake = false;   // turn the screen on (the alarm starts or repeats)
   bool saveDirty = false, saveNow = false;
   bool goHome = false;
+  bool endPress = false;  // the input silenced the alarm: the rest of this press is ignored
 };
 
 // A period that ends moves straight on to the next one: in Alarm, phase() and periodMs() describe the
@@ -41,6 +42,7 @@ class Pomodoro {
   PomoEffects onEncoder(int16_t d, uint32_t nowMs);
   PomoEffects onCenterHold(uint32_t nowMs);  // opens the menu
   PomoEffects onHoldTick(uint32_t nowMs);
+  PomoEffects onLongPress(uint32_t nowMs);  // outside the number: only silences a ringing alarm
   PomoEffects onTimer(uint32_t nowMs);  // period end, alarm repeat, menu timeout, save every minute
   // Leaving the app: Running -> Paused and closes the menu; saveNow only if something changed. A period
   // that has already run out still ends in Alarm, but without wake/alarm on the way out.
@@ -68,13 +70,14 @@ class Pomodoro {
 
  private:
   bool expire(uint32_t nowMs, PomoEffects& fx);  // true if the running period ended now
-  bool silence();                                // true if this input was used to silence the alarm
+  bool silence(PomoEffects& fx);                 // true if this input was used to silence the alarm
   void start(uint32_t lengthMs, uint32_t nowMs);
   void pause(uint32_t nowMs);
   void advance(bool finished);
   void wait();
   void closeMenu(PomoEffects& fx);
   void menuTap(PomoEffects& fx);
+  bool editSavesPomo() const { return menuItem_ != PomoItem::Brightness; }  // brightness is in sys
   uint8_t phaseMinutes() const;
 
   PomoConfig config_;
@@ -97,8 +100,8 @@ class Pomodoro {
   bool haptics_ = true;
 };
 
-// Spec §6: Running dims after 1 min; no deep sleep unless Waiting. The screen may not turn off while the
-// alarm is ringing (Alarm, not silenced, overtime < kAlarmMaxMs); after that it may on battery.
+// Spec §6: Running dims after 1 min; no deep sleep while Running or Paused. The screen may not turn off
+// while the alarm is ringing (Alarm, not silenced, overtime < kAlarmMaxMs); after that Alarm is as Waiting.
 PowerPolicy pomoPolicy(const Pomodoro& p, uint32_t nowMs);
 
 }  // namespace mtg

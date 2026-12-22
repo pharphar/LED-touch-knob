@@ -137,6 +137,27 @@ void test_wake_has_no_grace() {
   TEST_ASSERT_FALSE(p.onInput(t + 1000 + kDimAfterMs + 2));
 }
 
+// I2: USB plugged in while the screen is off turns it back on (dimmed); on battery again, the sleep
+// countdown starts over from the dim.
+void test_usb_wakes_from_sleep() {
+  const PowerPolicy running{60000, true, false};
+  PowerManager p(0);
+  TEST_ASSERT_EQUAL(PowerState::Sleep, p.update(kSleepAfterMs, false, running));
+  const uint32_t plug = kSleepAfterMs + 5000;
+  TEST_ASSERT_EQUAL(PowerState::Dimmed, p.update(plug, true, running));
+  TEST_ASSERT_EQUAL(PowerState::Dimmed, p.update(plug + kDeepAfterSleepMs, true, running));
+  PowerManager q(0);
+  q.update(kSleepAfterMs, false, running);
+  q.update(plug, true, running);
+  const uint32_t sleepAt = plug + kSleepAfterMs - running.dimAfterMs;
+  TEST_ASSERT_EQUAL(PowerState::Dimmed, q.update(sleepAt - 1, false, running));
+  TEST_ASSERT_EQUAL(PowerState::Sleep, q.update(sleepAt, false, running));
+  // the default policy (MTG, launcher) too
+  PowerManager m(0);
+  m.update(kSleepAfterMs, false);
+  TEST_ASSERT_EQUAL(PowerState::Dimmed, m.update(plug, true));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_dim_after_3min);
@@ -153,5 +174,6 @@ int main() {
   RUN_TEST(test_policy_no_sleep);
   RUN_TEST(test_policy_no_deep_sleep);
   RUN_TEST(test_wake_has_no_grace);
+  RUN_TEST(test_usb_wakes_from_sleep);
   return UNITY_END();
 }

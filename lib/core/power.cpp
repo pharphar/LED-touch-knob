@@ -22,6 +22,11 @@ void PowerManager::wake(uint32_t nowMs) {
 }
 
 PowerState PowerManager::update(uint32_t nowMs, bool onUsb, const PowerPolicy& p) {
+  // USB plugged in while the screen is off: it comes back dimmed, as if it had just dimmed.
+  if (state_ == PowerState::Sleep && onUsb) {
+    state_ = PowerState::Dimmed;
+    lastInput_ = nowMs - p.dimAfterMs;
+  }
   uint32_t idle = (uint32_t)(nowMs - lastInput_);
   if (state_ == PowerState::Active && idle >= p.dimAfterMs) state_ = PowerState::Dimmed;
   if ((state_ == PowerState::Active || state_ == PowerState::Dimmed) &&

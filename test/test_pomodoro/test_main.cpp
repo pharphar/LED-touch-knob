@@ -1,5 +1,6 @@
 #include <unity.h>
 
+#include "input.h"
 #include "pomodoro.h"
 
 using namespace mtg;
@@ -38,6 +39,29 @@ PomoEffects choose(Pomodoro& p, PomoItem item, uint32_t now) {
   openMenuAt(p, item, now);
   return p.onTap(now);
 }
+
+// The host's routing (PomoModule::onGesture) with a real GestureDetector: endPress ends the press.
+struct Rig {
+  Pomodoro p = make();
+  GestureDetector g{110};
+  void step(bool pressed, uint32_t now, int16_t x = 180, int16_t y = 180) {
+    const Gesture ge = g.update(pressed, x, y, now);
+    PomoEffects fx;
+    switch (ge.type) {
+      case GestureType::Tap: fx = p.onTap(now); break;
+      case GestureType::HoldTick: fx = p.onHoldTick(now); break;
+      case GestureType::CenterHold: fx = p.onCenterHold(now); break;
+      case GestureType::LongPress: fx = p.onLongPress(now); break;
+      case GestureType::None: break;
+    }
+    if (fx.endPress && pressed) g.swallowUntilRelease();
+  }
+  // Presses at t0 and samples every 10 ms until release at t1.
+  void press(uint32_t t0, uint32_t t1, int16_t x = 180, int16_t y = 180) {
+    for (uint32_t t = t0; t < t1; t += 10) step(true, t, x, y);
+    step(false, t1, x, y);
+  }
+};
 
 }  // namespace
 
@@ -158,13 +182,81 @@ void test_second_tap_starts_next_phase() {
   TEST_ASSERT_EQUAL_UINT32(0, p.overtimeMs(end + 2000));
 }
 
+// I1: the press that silences the alarm ends there; releasing it is not a tap that starts the next period.
+void test_silencing_press_does_not_start_next_period() {
+  Rig r;
+  const uint32_t end = runPeriod(r.p, 0);
+  r.press(end + 1000, end + 1300);  // HoldTick at 250 ms silences, release at 300 ms
+  TEST_ASSERT_TRUE(r.p.alarmSilenced());
+  TEST_ASSERT_TRUE(r.p.state() == PomoState::Alarm);
+  r.press(end + 5000, end + 5100);  // a new tap starts the next period
+  TEST_ASSERT_TRUE(r.p.state() == PomoState::Running);
+}
+
+// I1: holding on through the silencing does not open the menu; a new hold does.
 void test_menu_after_silenced_alarm() {
-  Pomodoro p = make();
-  const uint32_t end = runPeriod(p, 0);
-  p.onCenterHold(end + 1);
-  TEST_ASSERT_TRUE(hapticIs(p.onHoldTick(end + 2), HapticEvent::Tick));
-  p.onCenterHold(end + 3);
-  TEST_ASSERT_TRUE(p.screen() == PomoScreen::Menu);
+  Rig r;
+  const uint32_t end = runPeriod(r.p, 0);
+  r.press(end + 1000, end + 2500);
+  TEST_ASSERT_TRUE(r.p.alarmSilenced());
+  TEST_ASSERT_TRUE(r.p.screen() == PomoScreen::Timer);
+  TEST_ASSERT_TRUE(r.p.state() == PomoState::Alarm);
+  r.press(end + 5000, end + 6100);
+  TEST_ASSERT_TRUE(r.p.screen() == PomoScreen::Menu);
+}
+
+void test_silencing_input_sets_end_press() {
+  const uint32_t end = 25 * kMin;
+  for (int input = 0; input < 5; input++) {
+    Pomodoro p = make();
+    runPeriod(p, 0);
+    PomoEffects fx;
+    if (input == 0) fx = p.onTap(end + 1);
+    if (input == 1) fx = p.onEncoder(1, end + 1);
+    if (input == 2) fx = p.onHoldTick(end + 1);
+    if (input == 3) fx = p.onCenterHold(end + 1);
+    if (input == 4) fx = p.onLongPress(end + 1);
+    TEST_ASSERT_TRUE(fx.endPress);
+    TEST_ASSERT_TRUE(p.alarmSilenced());
+  }
+  Pomodoro q = make();
+  TEST_ASSERT_FALSE(q.onHoldTick(0).endPress);
+  TEST_ASSERT_FALSE(q.onTap(0).endPress);
+}
+
+// M5: a long press outside the number silences a ringing alarm and does nothing else.
+void test_long_press_only_silences() {
+  Rig r;
+  const uint32_t end = runPeriod(r.p, 0);
+  r.press(end + 1000, end + 2000, 180, 10);  // outside the 110 px centre
+  TEST_ASSERT_TRUE(r.p.alarmSilenced());
+  TEST_ASSERT_TRUE(r.p.state() == PomoState::Alarm);
+  const PomoEffects fx = r.p.onLongPress(end + 3000);  // silenced: nothing
+  TEST_ASSERT_FALSE(fx.hasHaptic);
+  TEST_ASSERT_FALSE(fx.endPress);
+  TEST_ASSERT_TRUE(r.p.state() == PomoState::Alarm);
+  Pomodoro w = make();
+  TEST_ASSERT_FALSE(w.onLongPress(0).hasHaptic);
+  TEST_ASSERT_TRUE(w.state() == PomoState::Waiting);
+}
+
+// M1: each repeat of a ringing alarm keeps the screen on, also with the alarm vibration off.
+void test_alarm_repeat_wakes_screen() {
+  for (int alarmOn = 0; alarmOn < 2; alarmOn++) {
+    PomoConfig c = defaultPomoConfig();
+    c.alarm = alarmOn != 0;
+    Pomodoro p(c, 0);
+    p.onTap(0);
+    const uint32_t end = 25 * kMin;
+    p.onTimer(end);
+    int wakes = 0;
+    for (uint32_t t = end + 500; t <= end + 400000; t += 500) {
+      const PomoEffects fx = p.onTimer(t);
+      if (fx.wake) wakes++;
+      TEST_ASSERT_EQUAL(fx.wake && c.alarm, fx.alarm);
+    }
+    TEST_ASSERT_EQUAL(9, wakes);  // 30 s .. 270 s
+  }
 }
 
 void test_alarm_repeats_every_30s_until_5min() {
@@ -248,11 +340,23 @@ void test_turn_while_running_does_nothing() {
   p.onTap(20);
   TEST_ASSERT_FALSE(p.onEncoder(3, 30).hasHaptic);
   TEST_ASSERT_EQUAL_UINT32(25 * kMin - 20, p.remainingMs(30));
+}
+
+// M2: once the alarm is silenced, turning sets the length of the next period, as in Waiting.
+void test_turn_in_silenced_alarm_sets_next_length() {
   Pomodoro a = make();
   const uint32_t end = runPeriod(a, 0);
-  a.onTap(end);
-  TEST_ASSERT_FALSE(a.onEncoder(3, end).hasHaptic);
-  TEST_ASSERT_EQUAL_UINT32(5 * kMin, a.periodMs());
+  a.onTap(end);  // silence
+  TEST_ASSERT_TRUE(hapticIs(a.onEncoder(3, end), HapticEvent::Tick));
+  TEST_ASSERT_EQUAL_UINT32(8 * kMin, a.periodMs());
+  TEST_ASSERT_EQUAL(5, a.config().breakMin);
+  TEST_ASSERT_TRUE(hapticIs(a.onEncoder(-100, end), HapticEvent::Bump));
+  TEST_ASSERT_EQUAL_UINT32(kMin, a.periodMs());
+  a.onEncoder(1, end);
+  a.onTap(end + 10);
+  TEST_ASSERT_TRUE(a.state() == PomoState::Running);
+  TEST_ASSERT_TRUE(a.phase() == Phase::Break);
+  TEST_ASSERT_EQUAL_UINT32(2 * kMin, a.remainingMs(end + 10));
 }
 
 void test_hold_opens_menu_and_clamps_selection() {
@@ -385,10 +489,13 @@ void test_menu_toggles_reset_and_sys() {
   p.onTap(t);
   p.onEncoder(10, t);
   TEST_ASSERT_EQUAL(kBrightnessSteps - 1, p.brightnessStep());
-  TEST_ASSERT_TRUE(p.onTap(t).saveNow);
-  p.onEncoder(1, t);  // Haptics
-  TEST_ASSERT_TRUE(p.onTap(t).saveNow);
+  TEST_ASSERT_FALSE(p.onTap(t).saveNow);  // M3: the host saves sys, the pomo blob has no brightness
+  p.onEncoder(1, t);                      // Haptics
+  TEST_ASSERT_FALSE(p.onTap(t).saveNow);
   TEST_ASSERT_TRUE(p.haptics());
+  p.onEncoder(-1, t);  // Brightness, closed while editing
+  p.onTap(t);
+  TEST_ASSERT_FALSE(p.leave(t).saveNow);
 }
 
 void test_menu_timeout() {
@@ -463,8 +570,8 @@ static void expectPolicy(const PowerPolicy& want, const PowerPolicy& got) {
   TEST_ASSERT_EQUAL(want.deepSleepAllowed, got.deepSleepAllowed);
 }
 
-// Spec §6 + ruling B: dim after 1 min while running, never deep sleep unless waiting; the screen stays on
-// only while the alarm is ringing (not silenced, overtime < 5 min).
+// Spec §6 + ruling B: dim after 1 min while running, no deep sleep while running or paused; the screen
+// stays on only while the alarm is ringing (not silenced, overtime < 5 min), after that as Waiting (I3).
 void test_power_policy_per_state() {
   Pomodoro p = make();
   expectPolicy(kDefaultPolicy, pomoPolicy(p, 0));
@@ -479,7 +586,7 @@ void test_power_policy_alarm_ringing_then_not() {
   Pomodoro p = make();
   const uint32_t end = runPeriod(p, 0);
   TEST_ASSERT_EQUAL((int)PomoState::Alarm, (int)p.state());
-  const PowerPolicy ringing{kDimAfterMs, false, false}, quiet{kDimAfterMs, true, false};
+  const PowerPolicy ringing{kDimAfterMs, false, false}, quiet = kDefaultPolicy;  // I3
   expectPolicy(ringing, pomoPolicy(p, end));
   expectPolicy(ringing, pomoPolicy(p, end + kAlarmMaxMs - 1));
   expectPolicy(quiet, pomoPolicy(p, end + kAlarmMaxMs));  // the 5 minutes have run out
@@ -500,13 +607,18 @@ int main(int, char**) {
   RUN_TEST(test_tap_after_end_before_timer_does_not_pause);
   RUN_TEST(test_first_input_in_alarm_only_silences);
   RUN_TEST(test_second_tap_starts_next_phase);
+  RUN_TEST(test_silencing_press_does_not_start_next_period);
   RUN_TEST(test_menu_after_silenced_alarm);
+  RUN_TEST(test_silencing_input_sets_end_press);
+  RUN_TEST(test_long_press_only_silences);
+  RUN_TEST(test_alarm_repeat_wakes_screen);
   RUN_TEST(test_alarm_repeats_every_30s_until_5min);
   RUN_TEST(test_no_repeat_after_silenced);
   RUN_TEST(test_alarm_off_still_wakes);
   RUN_TEST(test_long_break_after_rounds);
   RUN_TEST(test_turn_in_waiting_sets_next_length_only);
   RUN_TEST(test_turn_while_running_does_nothing);
+  RUN_TEST(test_turn_in_silenced_alarm_sets_next_length);
   RUN_TEST(test_hold_opens_menu_and_clamps_selection);
   RUN_TEST(test_timer_runs_while_menu_open_and_end_closes_it);
   RUN_TEST(test_menu_skip_does_not_count_focus);
