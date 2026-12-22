@@ -1,5 +1,6 @@
 // Tynde hardware-adaptere (opgave 11). Ingen beslutningslogik her: den ligger i lib/core.
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 
 #include "haptic_map.h"
@@ -24,6 +25,7 @@ int16_t encoderTakeDetents();  // hak siden sidste kald
 bool hapticsBegin();
 void hapticsPlay(mtg::HapticEvent e, bool enabled);
 bool hapticsBusy();
+void hapticsPlayAlarm();  // tre vibrationer i én sekvens; afbryder det, der spiller
 
 // Baggrundslys (LEDC på PIN_BL).
 void backlightBegin();
@@ -35,7 +37,11 @@ int8_t batteryPercent();  // -1 = ukendt (fx på USB, hvor batteriet ikke kan m�
 bool usbPowered();
 bool charging();
 
-// NVS via Preferences, navnerum "mtg", nøgle "state".
+// NVS via Preferences. Generisk blob-lager.
+size_t blobLoad(const char* ns, const char* key, uint8_t* buf, size_t cap);  // 0 = intet
+bool blobSave(const char* ns, const char* key, const uint8_t* buf, size_t len);
+
+// MTG's gemte spil: navnerum "mtg", nøgle "state".
 bool storeLoad(mtg::SavedData& out);
 bool storeSave(const mtg::SavedData& d);
 
